@@ -7,7 +7,7 @@ try{
 const page=await browser.newPage({viewport:{width:1280,height:900}})
 page.setDefaultTimeout(3000)
 page.on('pageerror',console.error)
-await page.goto('http://localhost:4173')
+await page.goto(process.env.TEST_URL||'http://localhost:4173')
 await page.waitForSelector('form')
 await page.screenshot({path:'/tmp/test.png'})
 await page.setViewportSize({width:360,height:800})

@@ -33,7 +33,7 @@ function Results({groups,user,reset,sync}:{sync:boolean,groups:string[][],user:s
   setTimeout(()=>URL.revokeObjectURL(link.href),1000)
  }
  return <section className="card text-left">
- <div className="flex flex-wrap justify-between gap-3 items-center"><h2 className="break-all">@{user}</h2><button className="small" onClick={reset}>{sync?"Gestionar carpeta":"Nuevo análisis"}</button></div>
+ <div className="flex flex-wrap justify-between gap-3 items-center"><h2 className="break-all">@{user}</h2><button className="small" onClick={reset}>{sync?"Gestionar sincronización":"Nuevo análisis"}</button></div>
  <p className="my-4">{b+c} seguidores · {a+c} seguidos</p>
  <div className="grid grid-cols-3 gap-2">{groups.map((g,i)=><button className="stat" key={i} aria-pressed={tab===i} onClick={()=>{setTab(i);more(50)}}><strong style={{color:colors[i]}}>{g.length}</strong>{labels[i]}</button>)}</div>
  <div className="flex rounded-full overflow-hidden h-3 my-5 bg-gray-200" aria-label="Distribución de cuentas">{groups.map((g,i)=><span key={i} style={{width:100*g.length/(total||1)+'%',background:colors[i]}}/>)}</div>
@@ -81,14 +81,14 @@ function App(){
  <div className="flex justify-between items-center mt-6 mb-3"><b>Archivos de Instagram</b><button type="button" className="help" onClick={()=>guide.current?.showModal()}>¿Cómo obtenerlos?</button></div>
  <input ref={input} hidden multiple accept=".zip,.html,.htm,.json" type="file" onChange={e=>{add(e.target.files);e.target.value=''}}/>
  <button type="button" disabled={busy} className={'drop '+(drag?'active':'')} onClick={()=>input.current?.click()} onDragOver={e=>{e.preventDefault();hover(true)}} onDragLeave={()=>hover(false)} onDrop={e=>{e.preventDefault();add(e.dataTransfer.files)}}>
- <Folder/><strong>{files.length?'Añade más archivos':'Arrastra tus archivos aquí'}</strong><p>o <em>selecciona archivos</em> de tu dispositivo</p>
+ <Folder/><strong>{files.length?'Añade más archivos':'Selecciona tus archivos'}</strong><p>Desde tu dispositivo o Google Drive</p>
  <div className="formats">{['ZIP','JSON','HTML'].map(x=><span key={x}>{x}</span>)}</div></button>
  {files.map((f,i)=><div className="row" key={i}><FileArchive/><span className="truncate flex-1">{f.name}</span><button type="button" aria-label={'Quitar '+f.name} disabled={busy} onClick={()=>{setFiles(files.filter((_,j)=>i!==j));report('')}}><X/></button></div>)}
  {error&&<div role="alert" className="text-rose-500 mt-4">{error}</div>}
  <button disabled={busy} className="cta"><ChartNoAxesColumn/>{busy?'Analizando…':'Analizar seguidores'}<ArrowRight/></button>
  </form>}
  <Drive user={user} update={(n,g)=>{syncing(!!n);setName(n);result(g);setFiles([]);report("")}}/>
- <footer className="flex flex-wrap items-center justify-center"><span><ShieldCheck/>100 % privado</span><span><MonitorCheck/>Procesamiento local</span><span><LockKeyhole/>Sin contraseñas</span></footer>
+ <footer className="flex flex-wrap items-center justify-center"><span><ShieldCheck/>Análisis privado</span><span><MonitorCheck/>Procesamiento local</span><span><LockKeyhole/>Sin contraseñas</span></footer>
  </main>
  <dialog ref={guide} className="card" onClick={e=>{if(e.target===guide.current)guide.current.close()}}>
  <div className="flex justify-between items-center"><h2>Guía de descarga</h2><button aria-label="Cerrar" onClick={()=>guide.current?.close()}><X/></button></div>
