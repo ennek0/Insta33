@@ -11,7 +11,7 @@ try{
   const url=new URL(route.request().url())
   assert.equal(route.request().headers().authorization,'Bearer test')
   if(url.searchParams.has('q')){
-   if(url.searchParams.get('q').includes("'root'"))return route.fulfill({json:{files:[{id:'folder'}]}})
+   if(url.searchParams.get('q').includes("name='insta33'"))return route.fulfill({json:{files:[{id:'folder'}]}})
    return route.fulfill({json:{files:(updated?['new','old']:['old']).map(id=>({id,name:id+'.zip'}))}})
   }
   const followers=url.pathname.endsWith('/old')?['uno','dos']:['uno']

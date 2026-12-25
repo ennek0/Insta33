@@ -40,9 +40,9 @@ export async function cloudFiles(token:string,signal:AbortSignal){
   if(pageToken)params.set('pageToken',pageToken)
   return (await request('files?'+params)).json() as Promise<{files:Item[],nextPageToken?:string}>
  }
- const folder=await list("name='FollowCheck' and mimeType='application/vnd.google-apps.folder' and 'root' in parents")
- if(!folder.files.length)throw new DriveError('Crea la carpeta FollowCheck directamente en Mi unidad y guarda allí tus ZIP.')
- if(folder.files.length!==1)throw new DriveError('Hay varias carpetas FollowCheck en Mi unidad. Conserva solo una con ese nombre.')
+ const folder=await list("name='insta33' and mimeType='application/vnd.google-apps.folder' and 'root' in parents")
+ if(!folder.files.length)throw new DriveError('Crea la carpeta insta33 directamente en Mi unidad y guarda allí tus ZIP.')
+ if(folder.files.length!==1)throw new DriveError('Hay varias carpetas insta33 en Mi unidad. Conserva solo una con ese nombre.')
  const id=folder.files[0].id
  if(!/^[a-zA-Z0-9_-]+$/.test(id))throw new DriveError('Carpeta no válida.')
  const archives:Archive[]=[]

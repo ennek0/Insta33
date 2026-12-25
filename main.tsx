@@ -17,7 +17,7 @@ function Results({groups}:{groups:string[][]}){
   const rows=(all?groups:groups.map((_,i)=>i===tab?visible:[])).flatMap((g,i)=>g.map(u=>[u,labels[i],'https://www.instagram.com/'+u+'/'].join(',')))
   const link=document.createElement('a')
   link.href=URL.createObjectURL(new Blob(['\uFEFFUsuario,Grupo,Perfil\r\n'+rows.join('\r\n')],{type:'text/csv;charset=utf-8'}))
-  link.download='FollowCheck'+(all?'':'-'+tab)+'.csv'
+  link.download='insta33'+(all?'':'-'+tab)+'.csv'
   link.click()
   setTimeout(()=>URL.revokeObjectURL(link.href),1000)
  }
@@ -52,7 +52,7 @@ function Dashboard({session,exit}:{session:Session,exit:(message?:string)=>void}
    try{
     const files=await cloudFiles(session.token,signal)
     if(signal.aborted)return
-    if(!files.length)throw new DriveError('Todavía no hay archivos ZIP en la carpeta FollowCheck.')
+    if(!files.length)throw new DriveError('Todavía no hay archivos ZIP en la carpeta insta33.')
     const key=JSON.stringify(files.map(f=>f.key))
     if(last===key)return
     const current=await analyze([await files[0].read()])
@@ -93,9 +93,9 @@ function Dashboard({session,exit}:{session:Session,exit:(message?:string)=>void}
    <ol className="list-decimal pl-5 my-4 space-y-3">
     <li>En Instagram, abre Tu información y permisos y solicita una exportación al dispositivo.</li>
     <li>Selecciona Seguidores y seguidos, todo el periodo y formato JSON o HTML.</li>
-    <li>Guarda el ZIP sin descomprimir en <b>Mi unidad → FollowCheck</b>. Usa solo una cuenta de Instagram por carpeta y un ZIP completo por fecha.</li>
+    <li>Guarda el ZIP sin descomprimir en <b>Mi unidad → insta33</b>. Usa solo una cuenta de Instagram por carpeta y un ZIP completo por fecha.</li>
    </ol>
-   <p>Al volver a esta pestaña, FollowCheck buscará el archivo automáticamente.</p>
+   <p>Al volver a esta pestaña, insta33 buscará el archivo automáticamente.</p>
    <div className="flex flex-wrap gap-3 mt-4"><a className="small" target="_blank" rel="noreferrer" href="https://accountscenter.instagram.com/info_and_permissions/">Abrir Instagram <ExternalLink/></a><a className="small" target="_blank" rel="noreferrer" href="https://drive.google.com/drive/my-drive">Abrir Drive <ExternalLink/></a></div>
   </section>}
   {!!lost.length&&<details className="card mt-4 text-left"><summary className="cursor-pointer">Ver cuentas ausentes ({lost.length})</summary>{lost.map(x=><a key={x} className="row" href={'https://www.instagram.com/'+x+'/'} target="_blank" rel="noreferrer">@{x}<ExternalLink/></a>)}</details>}
@@ -129,7 +129,7 @@ function App(){
  }
  return <div className={dark?'page dark':'page'}>
  <header><nav className="flex items-center justify-between mx-auto">
- <div className="brand flex items-center"><span><UsersRound size={25}/><Check size={14} strokeWidth={4}/></span>FollowCheck</div>
+ <div className="brand flex items-center"><span><UsersRound size={25}/><Check size={14} strokeWidth={4}/></span>insta33</div>
  <div className="flex gap-2">{session&&<button className="small" onClick={()=>exit()}><LogOut/>Salir</button>}
  <button className="theme" aria-label={dark?'Modo claro':'Modo oscuro'} onClick={()=>{localStorage.theme=dark?'light':'dark';toggle(!dark)}}>{dark?<Sun/>:<Moon/>}</button></div>
  </nav></header>
@@ -142,7 +142,7 @@ function App(){
  <svg width="21" height="21" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.76h3.57c2.09-1.92 3.27-4.75 3.27-8.09Z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.76c-.98.66-2.23 1.05-3.71 1.05-2.86 0-5.29-1.93-6.16-4.53H2.15v2.84A11 11 0 0 0 12 23Z"/><path fill="#FBBC05" d="M5.84 14.1a6.6 6.6 0 0 1 0-4.2V7.06H2.15a11 11 0 0 0 0 9.88Z"/><path fill="#EA4335" d="M12 5.37c1.62 0 3.07.56 4.21 1.65l3.15-3.15A10.56 10.56 0 0 0 12 1a11 11 0 0 0-9.85 6.06L5.84 9.9C6.71 7.3 9.14 5.37 12 5.37Z"/></svg>
  {busy?'Conectando…':!ready&&message&&clientId?'Reintentar':'Continuar con Google'}</button>
  {message&&<p role="alert" className="mt-4 text-sm">{message}</p>}
- <p className="text-sm mt-5">Google pedirá permiso de lectura de todo Drive. Solo buscamos tus dos ZIP más recientes en Mi unidad / FollowCheck.</p>
+ <p className="text-sm mt-5">Google pedirá permiso de lectura de todo Drive. Solo buscamos tus dos ZIP más recientes en Mi unidad / insta33.</p>
  </section>
  <p className="mt-6 flex items-center justify-center gap-2 text-sm"><ShieldCheck size={17}/>Análisis local · Sin contraseña de Instagram</p>
  </main>}
