@@ -1,4 +1,4 @@
-export const clientId:string=import.meta.env.VITE_GOOGLE_CLIENT_ID || ''
+export const clientId:string=import.meta.env.VITE_GOOGLE_CLIENT_ID || '467342353898-4felutt5ol13f2a90g6h31t93j82cfeh.apps.googleusercontent.com'
 const scope='https://www.googleapis.com/auth/drive.readonly'
 type Grant={access_token:string,expires_in:number,scope:string}
 type Google={accounts:{oauth2:{

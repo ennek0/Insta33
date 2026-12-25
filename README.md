@@ -6,7 +6,7 @@ Aplicación React y TypeScript para comparar exportaciones de Instagram en el na
 
 1. Activa Google Drive API y configura el consentimiento en Google Cloud. Añade usuarios de prueba si corresponde. El alcance restringido drive.readonly puede requerir verificación de Google para uso público.
 2. Crea un cliente OAuth de tipo aplicación web y registra los orígenes donde se ejecutará, por ejemplo https://insta33.vercel.app y http://localhost:5173.
-3. En Vercel añade VITE_GOOGLE_CLIENT_ID con el ID público del cliente y vuelve a desplegar. Para desarrollo copia .env.example como .env.local y configura el mismo ID. Nunca incluyas el secreto.
+3. El ID público de FollowCheck ya está incluido en google.ts. Para cambiarlo, configura VITE_GOOGLE_CLIENT_ID en Vercel y vuelve a desplegar. Para desarrollo copia .env.example como .env.local y configura el mismo ID. Nunca incluyas el secreto.
 4. Usa Node 24, npm ci y npm run dev. Para producción ejecuta npm run build y sirve dist mediante HTTPS.
 
 ## Uso
