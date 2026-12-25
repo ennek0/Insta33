@@ -1,26 +1,15 @@
-import Drive from "./Drive"
-import {useState,useRef} from 'react'
+import {useState,useEffect} from 'react'
 import {createRoot} from 'react-dom/client'
-import {BookOpen,Moon,Sun,AtSign,ArrowRight,ShieldCheck,LockKeyhole,MonitorCheck,UsersRound,Check,X,FileArchive,Download,ExternalLink,Search,Settings,FolderDown,ListChecks,CalendarDays,ChartNoAxesColumn,Upload} from 'lucide-react'
-import {analyze,valid} from './parse'
+import {Moon,Sun,ShieldCheck,UsersRound,Check,Download,ExternalLink,Search,RefreshCw,LogOut,Heart,UserPlus} from 'lucide-react'
+import {analyze} from './parse'
+import {authorize,clientId,cloudFiles,DriveError,loadGoogle} from './google'
 import '@fontsource-variable/manrope'
 import './style.css'
 
 const labels=['No te siguen','No sigues','Mutuos']
 const colors=['#9653fa','#fa488c','#ff9042']
-const steps=[
- [Settings,'Abre el Centro de cuentas','En Instagram, ve a tu perfil, pulsa ☰ y entra en Centro de cuentas → Tu información y permisos.'],
- [FolderDown,'Crea una exportación','Pulsa Exportar tu información (o Descargar tu información), elige Crear exportación, selecciona tu perfil y exporta al dispositivo.'],
- [ListChecks,'Selecciona las listas','En Personalizar información, marca solo Seguidores y seguidos, dentro de Conexiones.'],
- [CalendarDays,'Elige todo el periodo','Selecciona Desde el principio o Todo el tiempo y formato JSON o HTML. Inicia la exportación.'],
- [Upload,'Importa tus archivos','Cuando Instagram te avise, descarga el ZIP y añádelo aquí. También puedes extraer followers_1 y following de followers_and_following. Incluye todas las partes de una misma exportación.']
-] as const
 
-function Folder(){
- return <div aria-hidden className="art"><div className="back"/><div className="paper"><UsersRound size={32} strokeWidth={2.6}/></div><div className="front"/><i>✦</i><i>✦</i><i>✦</i></div>
-}
-
-function Results({groups,user,reset,sync}:{sync:boolean,groups:string[][],user:string,reset:()=>void}){
+function Results({groups}:{groups:string[][]}){
  const [tab,setTab]=useState(0),[q,query]=useState(''),[limit,more]=useState(50)
  const visible=groups[tab].filter(u=>u.includes(q.trim().replace(/^@/,'').toLowerCase()))
  const [a,b,c]=groups.map(g=>g.length), total=a+b+c
@@ -28,12 +17,11 @@ function Results({groups,user,reset,sync}:{sync:boolean,groups:string[][],user:s
   const rows=(all?groups:groups.map((_,i)=>i===tab?visible:[])).flatMap((g,i)=>g.map(u=>[u,labels[i],'https://www.instagram.com/'+u+'/'].join(',')))
   const link=document.createElement('a')
   link.href=URL.createObjectURL(new Blob(['\uFEFFUsuario,Grupo,Perfil\r\n'+rows.join('\r\n')],{type:'text/csv;charset=utf-8'}))
-  link.download='FollowCheck-'+user+(all?'':'-'+tab)+'.csv'
+  link.download='FollowCheck'+(all?'':'-'+tab)+'.csv'
   link.click()
   setTimeout(()=>URL.revokeObjectURL(link.href),1000)
  }
  return <section className="card text-left">
- <div className="flex flex-wrap justify-between gap-3 items-center"><h2 className="break-all">@{user}</h2><button className="small" onClick={reset}>{sync?"Gestionar sincronización":"Nuevo análisis"}</button></div>
  <p className="my-4">{b+c} seguidores · {a+c} seguidos</p>
  <div className="grid grid-cols-3 gap-2">{groups.map((g,i)=><button className="stat" key={i} aria-pressed={tab===i} onClick={()=>{setTab(i);more(50)}}><strong style={{color:colors[i]}}>{g.length}</strong>{labels[i]}</button>)}</div>
  <div className="flex rounded-full overflow-hidden h-3 my-5 bg-gray-200" aria-label="Distribución de cuentas">{groups.map((g,i)=><span key={i} style={{width:100*g.length/(total||1)+'%',background:colors[i]}}/>)}</div>
@@ -45,55 +33,119 @@ function Results({groups,user,reset,sync}:{sync:boolean,groups:string[][],user:s
  </section>
 }
 
+type Session={token:string,until:number}
+function Dashboard({session,exit}:{session:Session,exit:(message?:string)=>void}){
+ const [groups,result]=useState<string[][]>()
+ const [lost,loss]=useState<string[]>([])
+ const [status,say]=useState('Buscando tus exportaciones en Drive…')
+ const [retry,refresh]=useState(0)
+ const [busy,wait]=useState(true)
+ useEffect(()=>{
+  const controller=new AbortController()
+  const {signal}=controller
+  let last='',running=false
+  async function check(){
+   if(running||document.hidden)return
+   if(Date.now()>=session.until)return exit('Tu sesión ha caducado. Vuelve a entrar.')
+   running=true
+   wait(true)
+   try{
+    const files=await cloudFiles(session.token,signal)
+    if(signal.aborted)return
+    if(!files.length)throw new DriveError('Todavía no hay archivos ZIP en la carpeta FollowCheck.')
+    const key=JSON.stringify(files.map(f=>f.key))
+    if(last===key)return
+    const current=await analyze([await files[0].read()])
+    if(signal.aborted)return
+    const now=new Set([...current[1],...current[2]])
+    let diff:string[]=[]
+    let message='Análisis actualizado · Se revisará Drive cada 30 segundos.'
+    if(files[1]){
+     try{
+      const previous=await analyze([await files[1].read()])
+      diff=[...previous[1],...previous[2]].filter(x=>!now.has(x))
+      message='Comparación actualizada · '+diff.length+' cuentas ausentes desde la exportación anterior.'
+     }catch(e){
+      if(e instanceof DriveError)throw e
+      message='Análisis actual listo. No se pudo comparar el ZIP anterior.'
+     }
+    }
+    if(signal.aborted)return
+    result(current);loss(diff);say(message);last=key
+   }catch(e){
+    if(signal.aborted)return
+    if(e instanceof DriveError&&e.message.startsWith('Sesión'))return exit(e.message)
+    last='';result(undefined);loss([])
+    say(e instanceof DriveError?e.message:'No se pudo completar el análisis. Comprueba tu conexión y que el ZIP incluya ambas listas.')
+   }finally{running=false;if(!signal.aborted)wait(false)}
+  }
+  check()
+  const timer=setInterval(check,30000)
+  const expiry=setTimeout(()=>exit('Tu sesión ha caducado. Vuelve a entrar.'),Math.max(0,session.until-Date.now()))
+  document.addEventListener('visibilitychange',check)
+  return ()=>{controller.abort();clearInterval(timer);clearTimeout(expiry);document.removeEventListener('visibilitychange',check)}
+ },[session,retry])
+ return <main className="mx-auto text-center">
+  <h1>Tus <span>seguidores</span></h1>
+  <p role="status" className="my-5">{status}</p>
+  {groups?<Results groups={groups}/>:!busy&&<section className="card text-left">
+   <h2>Prepara tu exportación</h2>
+   <ol className="list-decimal pl-5 my-4 space-y-3">
+    <li>En Instagram, abre Tu información y permisos y solicita una exportación al dispositivo.</li>
+    <li>Selecciona Seguidores y seguidos, todo el periodo y formato JSON o HTML.</li>
+    <li>Guarda el ZIP sin descomprimir en <b>Mi unidad → FollowCheck</b>. Usa solo una cuenta de Instagram por carpeta y un ZIP completo por fecha.</li>
+   </ol>
+   <p>Al volver a esta pestaña, FollowCheck buscará el archivo automáticamente.</p>
+   <div className="flex flex-wrap gap-3 mt-4"><a className="small" target="_blank" rel="noreferrer" href="https://accountscenter.instagram.com/info_and_permissions/">Abrir Instagram <ExternalLink/></a><a className="small" target="_blank" rel="noreferrer" href="https://drive.google.com/drive/my-drive">Abrir Drive <ExternalLink/></a></div>
+  </section>}
+  {!!lost.length&&<details className="card mt-4 text-left"><summary className="cursor-pointer">Ver cuentas ausentes ({lost.length})</summary>{lost.map(x=><a key={x} className="row" href={'https://www.instagram.com/'+x+'/'} target="_blank" rel="noreferrer">@{x}<ExternalLink/></a>)}</details>}
+  <button className="small mx-auto mt-5" disabled={busy} onClick={()=>refresh(retry+1)}><RefreshCw className={busy?'animate-spin':''}/>{busy?'Sincronizando…':'Actualizar'}</button>
+ </main>
+}
+
 function App(){
- const [sync,syncing]=useState(false)
- const [dark,toggle]=useState(localStorage.theme==='dark'),[name,setName]=useState(''),[files,setFiles]=useState<File[]>([]),[error,report]=useState(''),[busy,wait]=useState(false),[drag,hover]=useState(false),[groups,result]=useState<string[][]>()
- const guide=useRef<HTMLDialogElement>(null),input=useRef<HTMLInputElement>(null)
- const user=name.trim().replace(/^@/,'')
- function add(list:FileList|null){
-  hover(false)
-  if(!list||busy)return
-  const items=Array.from(list)
-  if(items.some(f=>!/[.](zip|json|html?)$/i.test(f.name)))return report('Utiliza archivos ZIP, JSON o HTML.')
-  setFiles([...new Set([...files,...items])])
-  report('')
+ const [dark,toggle]=useState(localStorage.theme==='dark')
+ const [session,start]=useState<Session>()
+ const [ready,setReady]=useState(false),[busy,wait]=useState(false)
+ const [message,say]=useState('')
+ function prepare(){
+  if(!clientId){say('El acceso aún no está disponible. Falta configurar Google en esta web.');return}
+  say('')
+  loadGoogle().then(()=>setReady(true)).catch(()=>say('No se pudo cargar Google. Comprueba tu conexión.'))
  }
- async function run(){
-  if(!valid.test(user)) return report('Introduce un usuario válido de Instagram, con un máximo de 30 caracteres.')
-  if(!files.length)return report('Añade el ZIP o los archivos de seguidores y seguidos.')
-  wait(true)
-  try{result(await analyze(files));report('')}
-  catch(e){report(e instanceof Error&&/[áóñíé]|^Falta/.test(e.message)?e.message:'No se pudo leer el archivo. Comprueba que sea una exportación válida sin contraseña.')}
+ useEffect(prepare,[])
+ async function login(){
+  if(!ready)return prepare()
+  wait(true);say('')
+  try{
+   const grant=await authorize()
+   start({token:grant.access_token,until:Date.now()+Number(grant.expires_in)*1000})
+  }catch{say('No se pudo iniciar sesión. Permite ventanas emergentes y autoriza la lectura de Drive.')}
   finally{wait(false)}
+ }
+ function exit(reason=''){
+  start(undefined);say(reason)
+  if(session&&!reason)window.google?.accounts.oauth2.revoke(session.token,()=>{})
  }
  return <div className={dark?'page dark':'page'}>
  <header><nav className="flex items-center justify-between mx-auto">
  <div className="brand flex items-center"><span><UsersRound size={25}/><Check size={14} strokeWidth={4}/></span>FollowCheck</div>
- <div className="flex items-center gap-3"><button className="small" onClick={()=>guide.current?.showModal()}><BookOpen/>Guía<span className="hidden sm:inline"> de descarga</span></button><button className="theme" aria-label={dark?'Modo claro':'Modo oscuro'} onClick={()=>{localStorage.theme=dark?'light':'dark';toggle(!dark)}}>{dark?<Sun/>:<Moon/>}</button></div>
+ <div className="flex gap-2">{session&&<button className="small" onClick={()=>exit()}><LogOut/>Salir</button>}
+ <button className="theme" aria-label={dark?'Modo claro':'Modo oscuro'} onClick={()=>{localStorage.theme=dark?'light':'dark';toggle(!dark)}}>{dark?<Sun/>:<Moon/>}</button></div>
  </nav></header>
- <main className="mx-auto text-center">
- <h1>{groups?'Tus ':'Analiza tus '}<span>{groups?'resultados':'seguidores'}</span></h1>
- <p className="subtitle">{groups?'Selecciona una categoría para explorar las cuentas.':'Descubre quién no te sigue de vuelta en Instagram.'}</p>
- {sync&&!groups?null:groups?<Results sync={sync} groups={groups} user={user} key={String(sync)} reset={()=>{if(sync){document.querySelector('main details')?.scrollIntoView();return}result(undefined);setFiles([])}}/>:
- <form className="card text-left" onSubmit={e=>{e.preventDefault();run()}}>
- <label htmlFor="name">Usuario de Instagram</label>
- <div className="field"><AtSign/><input id="name" disabled={busy} autoCapitalize="none" spellCheck={false} placeholder="tu_usuario" value={name} onChange={e=>{setName(e.target.value);report('')}}/></div>
- <div className="flex justify-between items-center mt-6 mb-3"><b>Archivos de Instagram</b><button type="button" className="help" onClick={()=>guide.current?.showModal()}>¿Cómo obtenerlos?</button></div>
- <input ref={input} hidden multiple accept=".zip,.html,.htm,.json" type="file" onChange={e=>{add(e.target.files);e.target.value=''}}/>
- <button type="button" disabled={busy} className={'drop '+(drag?'active':'')} onClick={()=>input.current?.click()} onDragOver={e=>{e.preventDefault();hover(true)}} onDragLeave={()=>hover(false)} onDrop={e=>{e.preventDefault();add(e.dataTransfer.files)}}>
- <Folder/><strong>{files.length?'Añade más archivos':'Selecciona tus archivos'}</strong><p>Desde tu dispositivo o Google Drive</p>
- <div className="formats">{['ZIP','JSON','HTML'].map(x=><span key={x}>{x}</span>)}</div></button>
- {files.map((f,i)=><div className="row" key={i}><FileArchive/><span className="truncate flex-1">{f.name}</span><button type="button" aria-label={'Quitar '+f.name} disabled={busy} onClick={()=>{setFiles(files.filter((_,j)=>i!==j));report('')}}><X/></button></div>)}
- {error&&<div role="alert" className="text-rose-500 mt-4">{error}</div>}
- <button disabled={busy} className="cta"><ChartNoAxesColumn/>{busy?'Analizando…':'Analizar seguidores'}<ArrowRight/></button>
- </form>}
- <Drive user={user} update={(n,g)=>{syncing(!!n);setName(n);result(g);setFiles([]);report("")}}/>
- <footer className="flex flex-wrap items-center justify-center"><span><ShieldCheck/>Análisis privado</span><span><MonitorCheck/>Procesamiento local</span><span><LockKeyhole/>Sin contraseñas</span></footer>
- </main>
- <dialog ref={guide} className="card" onClick={e=>{if(e.target===guide.current)guide.current.close()}}>
- <div className="flex justify-between items-center"><h2>Guía de descarga</h2><button aria-label="Cerrar" onClick={()=>guide.current?.close()}><X/></button></div>
- {steps.map(([Icon,title,desc],i)=><div className="flex gap-4 mt-6" key={title}><Icon className="accent shrink-0"/><div><b>{i+1}. {title}</b><p>{desc}</p></div></div>)}
- <a className="cta" target="_blank" rel="noreferrer" href="https://accountscenter.instagram.com/info_and_permissions/">Abrir Centro de cuentas <ExternalLink/></a>
- </dialog></div>
+ {session?<Dashboard session={session} exit={exit}/>:<main className="login mx-auto text-center">
+ <section className="card">
+ <div className="orbit" aria-hidden="true"><div><Heart fill="currentColor"/></div><span><UsersRound size={48}/></span><div><UserPlus/></div></div>
+ <h1>¿Quién te sigue<br/><span>de vuelta?</span></h1>
+ <p className="subtitle">Entra con Google para analizar tus seguidores de Instagram desde Drive.</p>
+ <button className="google" disabled={busy||!clientId||(!ready&&!message)} onClick={login}>
+ <svg width="21" height="21" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.76h3.57c2.09-1.92 3.27-4.75 3.27-8.09Z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.76c-.98.66-2.23 1.05-3.71 1.05-2.86 0-5.29-1.93-6.16-4.53H2.15v2.84A11 11 0 0 0 12 23Z"/><path fill="#FBBC05" d="M5.84 14.1a6.6 6.6 0 0 1 0-4.2V7.06H2.15a11 11 0 0 0 0 9.88Z"/><path fill="#EA4335" d="M12 5.37c1.62 0 3.07.56 4.21 1.65l3.15-3.15A10.56 10.56 0 0 0 12 1a11 11 0 0 0-9.85 6.06L5.84 9.9C6.71 7.3 9.14 5.37 12 5.37Z"/></svg>
+ {busy?'Conectando…':!ready&&message&&clientId?'Reintentar':'Continuar con Google'}</button>
+ {message&&<p role="alert" className="mt-4 text-sm">{message}</p>}
+ <p className="text-sm mt-5">Google pedirá permiso de lectura de todo Drive. Solo buscamos tus dos ZIP más recientes en Mi unidad / FollowCheck.</p>
+ </section>
+ <p className="mt-6 flex items-center justify-center gap-2 text-sm"><ShieldCheck size={17}/>Análisis local · Sin contraseña de Instagram</p>
+ </main>}
+ </div>
 }
 createRoot(document.getElementById('root')!).render(<App/>)
