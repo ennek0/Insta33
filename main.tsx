@@ -1,6 +1,6 @@
-import {useState,useEffect} from 'react'
+import {useState,useEffect,useRef} from 'react'
 import {createRoot} from 'react-dom/client'
-import {Moon,Sun,ShieldCheck,UsersRound,Check,Download,ExternalLink,Search,RefreshCw,LogOut,Heart,UserPlus} from 'lucide-react'
+import {FileUp,Moon,Sun,ShieldCheck,UsersRound,Check,Download,ExternalLink,Search,RefreshCw,LogOut,Heart,UserPlus} from 'lucide-react'
 import {analyze} from './parse'
 import {authorize,clientId,cloudFiles,DriveError,loadGoogle} from './google'
 import '@fontsource-variable/manrope'
@@ -10,7 +10,7 @@ const labels=['No te siguen','No sigues','Mutuos']
 const colors=['#9653fa','#fa488c','#ff9042']
 
 function Results({groups}:{groups:string[][]}){
- const [tab,setTab]=useState(0),[q,query]=useState(''),[limit,more]=useState(50)
+ const [tab,setTab]=useState(0),[q,query]=useState(''),[limit,more]=useState(100)
  const visible=groups[tab].filter(u=>u.includes(q.trim().replace(/^@/,'').toLowerCase()))
  const [a,b,c]=groups.map(g=>g.length), total=a+b+c
  function csv(all:boolean){
@@ -23,9 +23,10 @@ function Results({groups}:{groups:string[][]}){
  }
  return <section className="card text-left">
  <p className="my-4">{b+c} seguidores · {a+c} seguidos</p>
- <div className="grid grid-cols-3 gap-2">{groups.map((g,i)=><button className="stat" key={i} aria-pressed={tab===i} onClick={()=>{setTab(i);more(50)}}><strong style={{color:colors[i]}}>{g.length}</strong>{labels[i]}</button>)}</div>
+ <div className="grid grid-cols-3 gap-2">{groups.map((g,i)=><button className="stat" key={i} aria-pressed={tab===i} onClick={()=>{setTab(i);more(100)}}><strong style={{color:colors[i]}}>{g.length}</strong>{labels[i]}</button>)}</div>
  <div className="flex rounded-full overflow-hidden h-3 my-5 bg-gray-200" aria-label="Distribución de cuentas">{groups.map((g,i)=><span key={i} style={{width:100*g.length/(total||1)+'%',background:colors[i]}}/>)}</div>
- <div className="field"><Search/><input placeholder="Buscar usuario" aria-label="Buscar usuario" value={q} onChange={e=>{query(e.target.value);more(50)}}/></div>
+ <h2 className="mb-4">{['No te siguen de vuelta','Te siguen y tú no les sigues','Seguimiento mutuo'][tab]} ({groups[tab].length})</h2>
+ <div className="field"><Search/><input placeholder="Buscar usuario" aria-label="Buscar usuario" value={q} onChange={e=>{query(e.target.value);more(100)}}/></div>
  <div className="flex flex-wrap gap-3 justify-between my-5"><button className="small" onClick={()=>csv(true)}><Download/>Todo en CSV</button><button className="small" disabled={!visible.length} onClick={()=>csv(false)}>CSV del filtro ({visible.length})</button></div>
  {!visible.length&&<p>No hay usuarios en esta selección.</p>}
  {visible.slice(0,limit).map(u=><a key={u} className="row" href={'https://www.instagram.com/'+u+'/'} target="_blank" rel="noopener noreferrer">@{u}<ExternalLink/></a>)}
@@ -113,7 +114,20 @@ function App(){
   say('')
   loadGoogle().then(()=>setReady(true)).catch(()=>say('No se pudo cargar Google. Comprueba tu conexión.'))
  }
- useEffect(prepare,[])
+ const picker=useRef<HTMLInputElement>(null)
+ const [local,setLocal]=useState<string[][]>()
+ const [error,report]=useState('')
+ async function upload(file?:File){
+  if(!file)return
+  report('');wait(true)
+  try{
+   if(!/\.zip$/i.test(file.name))return report('Selecciona el ZIP original de Instagram.')
+   setLocal(await analyze([file]))
+   window.scrollTo(0,0)
+  }catch(e){
+   report(e instanceof Error&&/^(Falta|No se pudo interpretar|ZIP demasiado|Las listas)/.test(e.message)?e.message:'No se pudo leer el ZIP. Comprueba que incluya seguidores y seguidos.')
+  }finally{wait(false)}
+ }
  async function login(){
   if(!ready)return prepare()
   wait(true);say('')
@@ -133,16 +147,26 @@ function App(){
  <div className="flex gap-2">{session&&<button className="small" onClick={()=>exit()}><LogOut/>Salir</button>}
  <button className="theme" aria-label={dark?'Modo claro':'Modo oscuro'} onClick={()=>{localStorage.theme=dark?'light':'dark';toggle(!dark)}}>{dark?<Sun/>:<Moon/>}</button></div>
  </nav></header>
- {session?<Dashboard session={session} exit={exit}/>:<main className="login mx-auto text-center">
+ {local?<main className="mx-auto text-center">
+ <button className="small mx-auto mb-4" onClick={()=>setLocal(undefined)}>Analizar otro ZIP</button>
+ <Results groups={local}/>
+ </main>:session?<Dashboard session={session} exit={exit}/>:<main className="login mx-auto text-center">
  <section className="card">
  <div className="orbit" aria-hidden="true"><div><Heart fill="currentColor"/></div><span><UsersRound size={48}/></span><div><UserPlus/></div></div>
- <h1>¿Quién te sigue<br/><span>de vuelta?</span></h1>
- <p className="subtitle">Entra con Google para analizar tus seguidores de Instagram desde Drive.</p>
+ <h1>¿Quién no te sigue<br/><span>de vuelta?</span></h1>
+ <p className="subtitle">Selecciona el ZIP de Instagram sin descomprimirlo. Verás los nombres de usuario al instante.</p>
+ <input hidden ref={picker} type="file" accept=".zip,application/zip,application/x-zip-compressed" onChange={e=>{const file=e.target.files?.[0];e.target.value='';upload(file)}}/>
+ <button className="cta" disabled={busy} onClick={()=>picker.current?.click()}><FileUp/>Seleccionar ZIP de Instagram</button>
+ <p className="text-sm mt-3">El archivo se analiza en tu dispositivo.</p>
+ {error&&<p role="alert" className="mt-4 text-sm">{error}</p>}
+ <details className="mt-6" onToggle={e=>{if(e.currentTarget.open&&!ready)prepare()}}>
+ <summary className="cursor-pointer help mb-4">Usar Google Drive</summary>
  <button className="google" disabled={busy||!clientId||(!ready&&!message)} onClick={login}>
  <svg width="21" height="21" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.76h3.57c2.09-1.92 3.27-4.75 3.27-8.09Z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.76c-.98.66-2.23 1.05-3.71 1.05-2.86 0-5.29-1.93-6.16-4.53H2.15v2.84A11 11 0 0 0 12 23Z"/><path fill="#FBBC05" d="M5.84 14.1a6.6 6.6 0 0 1 0-4.2V7.06H2.15a11 11 0 0 0 0 9.88Z"/><path fill="#EA4335" d="M12 5.37c1.62 0 3.07.56 4.21 1.65l3.15-3.15A10.56 10.56 0 0 0 12 1a11 11 0 0 0-9.85 6.06L5.84 9.9C6.71 7.3 9.14 5.37 12 5.37Z"/></svg>
  {busy?'Conectando…':!ready&&message&&clientId?'Reintentar':'Continuar con Google'}</button>
  {message&&<p role="alert" className="mt-4 text-sm">{message}</p>}
  <p className="text-sm mt-5">Google pedirá permiso de lectura de todo Drive. Solo buscamos tus dos ZIP más recientes en Mi unidad / insta33.</p>
+ </details>
  </section>
  <p className="mt-6 flex items-center justify-center gap-2 text-sm"><ShieldCheck size={17}/>Análisis local · Sin contraseña de Instagram</p>
  </main>}

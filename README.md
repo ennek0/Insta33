@@ -1,6 +1,6 @@
 # insta33
 
-Aplicación React y TypeScript para comparar exportaciones de Instagram en el navegador. Requiere autorización de Google Drive. No necesita contraseña de Instagram.
+Aplicación React y TypeScript para comparar exportaciones de Instagram en el navegador. Selecciona el ZIP original sin descomprimir para ver primero las cuentas que no te siguen de vuelta. Google Drive es opcional. No necesita contraseña de Instagram.
 
 ## Configuración
 

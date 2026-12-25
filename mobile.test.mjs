@@ -18,6 +18,7 @@ try{
   return route.fulfill({body:Buffer.from(zipSync({'followers_1.json':strToU8(JSON.stringify(followers)),'following.json':strToU8('["uno"]')}))})
  })
  await page.goto(process.env.TEST_URL||'http://localhost:4173')
+ await page.click('summary')
  await page.click('text=Continuar con Google')
  await page.waitForSelector('.stat')
  updated=true
@@ -26,6 +27,6 @@ try{
  await page.waitForSelector('text=@dos')
  assert(await page.evaluate(()=>document.body.scrollWidth<=360))
  await page.click('text=Salir')
- await page.waitForSelector('.google'); assert.equal(await page.locator('.stat').count(),0)
+ await page.waitForSelector('summary'); assert.equal(await page.locator('.stat').count(),0)
  console.log('OK móvil')
 }finally{await browser.close()}
