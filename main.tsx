@@ -1,6 +1,7 @@
 import {useState,useEffect,useRef} from 'react'
 import {createRoot} from 'react-dom/client'
 import {FileUp,Moon,Sun,ShieldCheck,UsersRound,Check,Download,ExternalLink,Search,RefreshCw,LogOut,Heart,UserPlus} from 'lucide-react'
+import {accounts,retrieve,record,forget,Trends,Delete,type Snapshot} from './History'
 import {analyze} from './parse'
 import {authorize,clientId,cloudFiles,DriveError,loadGoogle} from './google'
 import '@fontsource-variable/manrope'
@@ -115,14 +116,20 @@ function App(){
   loadGoogle().then(()=>setReady(true)).catch(()=>say('No se pudo cargar Google. Comprueba tu conexión.'))
  }
  const picker=useRef<HTMLInputElement>(null)
- const [local,setLocal]=useState<string[][]>()
+ const [local,setLocal]=useState<Snapshot>()
+ const [profiles,list]=useState(accounts)
+ const [note,notify]=useState('')
+ function home(){
+  list(accounts());setLocal(undefined);notify('');report('');window.scrollTo(0,0)
+ }
  const [error,report]=useState('')
  async function upload(file?:File){
   if(!file)return
   report('');wait(true)
   try{
    if(!/\.zip$/i.test(file.name))return report('Selecciona el ZIP original de Instagram.')
-   setLocal(await analyze([file]))
+   const saved=record(file,await analyze([file]))
+   setLocal(saved.snapshot);notify(saved.note);list(accounts())
    window.scrollTo(0,0)
   }catch(e){
    report(e instanceof Error&&/^(Falta|No se pudo interpretar|ZIP demasiado|Las listas)/.test(e.message)?e.message:'No se pudo leer el ZIP. Comprueba que incluya seguidores y seguidos.')
@@ -148,8 +155,12 @@ function App(){
  <button className="theme" aria-label={dark?'Modo claro':'Modo oscuro'} onClick={()=>{localStorage.theme=dark?'light':'dark';toggle(!dark)}}>{dark?<Sun/>:<Moon/>}</button></div>
  </nav></header>
  {local?<main className="mx-auto text-center">
- <button className="small mx-auto mb-4" onClick={()=>setLocal(undefined)}>Analizar otro ZIP</button>
- <Results groups={local}/>
+ <div className="flex flex-wrap justify-center gap-2 mb-4">
+ <button className="small" onClick={home}>Analizar otro ZIP</button>
+ {profiles.some(x=>x.user===local.user)&&<Delete onClick={()=>{if(forget(local.user))home()}}/>}
+ </div>
+ <Trends data={local} note={note}/>
+ <Results groups={local.groups}/>
  </main>:session?<Dashboard session={session} exit={exit}/>:<main className="login mx-auto text-center">
  <section className="card">
  <div className="orbit" aria-hidden="true"><div><Heart fill="currentColor"/></div><span><UsersRound size={48}/></span><div><UserPlus/></div></div>
@@ -157,7 +168,12 @@ function App(){
  <p className="subtitle">Selecciona el ZIP de Instagram sin descomprimirlo. Verás los nombres de usuario al instante.</p>
  <input hidden ref={picker} type="file" accept=".zip,application/zip,application/x-zip-compressed" onChange={e=>{const file=e.target.files?.[0];e.target.value='';upload(file)}}/>
  <button className="cta" disabled={busy} onClick={()=>picker.current?.click()}><FileUp/>Seleccionar ZIP de Instagram</button>
- <p className="text-sm mt-3">El archivo se analiza en tu dispositivo.</p>
+ <p className="text-sm mt-3">Guardamos las listas y su evolución en este navegador. El ZIP no se guarda.</p>
+ {profiles.map(({user})=><button key={user} className="small w-full mt-3 break-all" onClick={()=>{
+ const item=retrieve(user)
+ if(item){setLocal(item);notify('');window.scrollTo(0,0)}
+ else{report('No se encontró el análisis guardado.');list(accounts())}
+ }}>Ver último análisis · @{user}</button>)}
  {error&&<p role="alert" className="mt-4 text-sm">{error}</p>}
  <details className="mt-6" onToggle={e=>{if(e.currentTarget.open&&!ready)prepare()}}>
  <summary className="cursor-pointer help mb-4">Usar Google Drive</summary>
