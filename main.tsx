@@ -1,3 +1,4 @@
+import Drive from "./Drive"
 import {useState,useRef} from 'react'
 import {createRoot} from 'react-dom/client'
 import {BookOpen,Moon,Sun,AtSign,ArrowRight,ShieldCheck,LockKeyhole,MonitorCheck,UsersRound,Check,X,FileArchive,Download,ExternalLink,Search,Settings,FolderDown,ListChecks,CalendarDays,ChartNoAxesColumn,Upload} from 'lucide-react'
@@ -19,7 +20,7 @@ function Folder(){
  return <div aria-hidden className="art"><div className="back"/><div className="paper"><UsersRound size={32} strokeWidth={2.6}/></div><div className="front"/><i>✦</i><i>✦</i><i>✦</i></div>
 }
 
-function Results({groups,user,reset}:{groups:string[][],user:string,reset:()=>void}){
+function Results({groups,user,reset,sync}:{sync:boolean,groups:string[][],user:string,reset:()=>void}){
  const [tab,setTab]=useState(0),[q,query]=useState(''),[limit,more]=useState(50)
  const visible=groups[tab].filter(u=>u.includes(q.trim().replace(/^@/,'').toLowerCase()))
  const [a,b,c]=groups.map(g=>g.length), total=a+b+c
@@ -32,7 +33,7 @@ function Results({groups,user,reset}:{groups:string[][],user:string,reset:()=>vo
   setTimeout(()=>URL.revokeObjectURL(link.href),1000)
  }
  return <section className="card text-left">
- <div className="flex flex-wrap justify-between gap-3 items-center"><h2 className="break-all">@{user}</h2><button className="small" onClick={reset}>Nuevo análisis</button></div>
+ <div className="flex flex-wrap justify-between gap-3 items-center"><h2 className="break-all">@{user}</h2><button className="small" onClick={reset}>{sync?"Gestionar carpeta":"Nuevo análisis"}</button></div>
  <p className="my-4">{b+c} seguidores · {a+c} seguidos</p>
  <div className="grid grid-cols-3 gap-2">{groups.map((g,i)=><button className="stat" key={i} aria-pressed={tab===i} onClick={()=>{setTab(i);more(50)}}><strong style={{color:colors[i]}}>{g.length}</strong>{labels[i]}</button>)}</div>
  <div className="flex rounded-full overflow-hidden h-3 my-5 bg-gray-200" aria-label="Distribución de cuentas">{groups.map((g,i)=><span key={i} style={{width:100*g.length/(total||1)+'%',background:colors[i]}}/>)}</div>
@@ -45,6 +46,7 @@ function Results({groups,user,reset}:{groups:string[][],user:string,reset:()=>vo
 }
 
 function App(){
+ const [sync,syncing]=useState(false)
  const [dark,toggle]=useState(localStorage.theme==='dark'),[name,setName]=useState(''),[files,setFiles]=useState<File[]>([]),[error,report]=useState(''),[busy,wait]=useState(false),[drag,hover]=useState(false),[groups,result]=useState<string[][]>()
  const guide=useRef<HTMLDialogElement>(null),input=useRef<HTMLInputElement>(null)
  const user=name.trim().replace(/^@/,'')
@@ -72,7 +74,7 @@ function App(){
  <main className="mx-auto text-center">
  <h1>{groups?'Tus ':'Analiza tus '}<span>{groups?'resultados':'seguidores'}</span></h1>
  <p className="subtitle">{groups?'Selecciona una categoría para explorar las cuentas.':'Descubre quién no te sigue de vuelta en Instagram.'}</p>
- {groups?<Results groups={groups} user={user} reset={()=>{result(undefined);setFiles([])}}/>:
+ {sync&&!groups?null:groups?<Results sync={sync} groups={groups} user={user} key={String(sync)} reset={()=>{if(sync){document.querySelector('main details')?.scrollIntoView();return}result(undefined);setFiles([])}}/>:
  <form className="card text-left" onSubmit={e=>{e.preventDefault();run()}}>
  <label htmlFor="name">Usuario de Instagram</label>
  <div className="field"><AtSign/><input id="name" disabled={busy} autoCapitalize="none" spellCheck={false} placeholder="tu_usuario" value={name} onChange={e=>{setName(e.target.value);report('')}}/></div>
@@ -85,6 +87,7 @@ function App(){
  {error&&<div role="alert" className="text-rose-500 mt-4">{error}</div>}
  <button disabled={busy} className="cta"><ChartNoAxesColumn/>{busy?'Analizando…':'Analizar seguidores'}<ArrowRight/></button>
  </form>}
+ <Drive user={user} update={(n,g)=>{syncing(!!n);setName(n);result(g);setFiles([]);report("")}}/>
  <footer className="flex flex-wrap items-center justify-center"><span><ShieldCheck/>100 % privado</span><span><MonitorCheck/>Procesamiento local</span><span><LockKeyhole/>Sin contraseñas</span></footer>
  </main>
  <dialog ref={guide} className="card" onClick={e=>{if(e.target===guide.current)guide.current.close()}}>
