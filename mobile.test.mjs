@@ -15,18 +15,18 @@ try{
    return route.fulfill({json:{files:(updated?['new','old']:['old']).map(id=>({id,name:id+'.zip'}))}})
   }
   const followers=url.pathname.endsWith('/old')?['uno','dos']:['uno']
-  return route.fulfill({body:Buffer.from(zipSync({'followers_1.json':strToU8(JSON.stringify(followers)),'following.json':strToU8('["uno"]')}))})
+  return route.fulfill({body:Buffer.from(zipSync({'followers_1.json':strToU8(JSON.stringify(followers)),'following.json':strToU8('["uno","dos"]')}))})
  })
  await page.goto(process.env.TEST_URL||'http://localhost:4173')
  await page.click('summary')
  await page.click('text=Continuar con Google')
- await page.waitForSelector('.stat')
+ await page.waitForSelector('.reviewed')
  updated=true
  await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')))
- await page.click('text=Ver cuentas ausentes (1)')
+ await page.click('text=Revisar pendientes')
  await page.waitForSelector('text=@dos')
  assert(await page.evaluate(()=>document.body.scrollWidth<=360))
  await page.click('text=Salir')
- await page.waitForSelector('summary'); assert.equal(await page.locator('.stat').count(),0)
+ await page.waitForSelector('summary'); assert.equal(await page.locator('.reviewed').count(),0)
  console.log('OK móvil')
 }finally{await browser.close()}

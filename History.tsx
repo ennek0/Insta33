@@ -30,7 +30,7 @@ export function retrieve(user:string){
 }
 export function forget(user:string){
  if(!confirm('¿Borrar el análisis y todo el historial de @'+user+' de este navegador?'))return false
- try{localStorage.removeItem(prefix+user);return true}catch{alert('No se pudo borrar el historial.');return false}
+ try{localStorage.removeItem('insta33:reviews:'+user);localStorage.removeItem(prefix+user);return true}catch{alert('No se pudo borrar el historial.');return false}
 }
 const followers=(groups:string[][])=>new Set([...groups[1],...groups[2]])
 const format=(date:string)=>new Date(date+'T12:00:00').toLocaleDateString('es-ES',{day:'numeric',month:'short',year:'2-digit'})
@@ -70,11 +70,10 @@ export function Trends({data,note}:{data:Snapshot,note:string}){
  <div className="flex items-center justify-between flex-wrap gap-2"><b className="break-all">{user?'@'+user:'Análisis local'}</b><p className="text-sm">{format(last.date)}</p></div>
  {note&&<p role="status" className="mt-2 text-sm">{note}</p>}
  {prev?<><p className="my-3 text-sm">Cambios desde el {format(prev.date)}</p>
- {[gained,lost].map((list,i)=><details key={i} className="changes">
- <summary><strong style={{color:i?'#e34276':'#16896a'}}>{i?'−':'+'}{list.length}</strong> {i?'Ya no aparecen':'Nuevos seguidores'}</summary>
+ {[gained,lost].map((list,i)=><div key={i} className="changes">
+ <div className="py-2"><strong style={{color:i?'#e34276':'#16896a'}}>{i?'−':'+'}{list.length}</strong> {i?'Ya no aparecen':'Nuevos seguidores'}</div>
  {list.length===0&&<p>Sin cambios.</p>}
- <div className="max-h-52 overflow-auto">{list.map(u=><a className="row" key={u} href={'https://www.instagram.com/'+u+'/'} rel="noreferrer" target="_blank">@{u}<ExternalLink/></a>)}</div>
- </details>)}
+ </div>)}
  <p className="text-xs mt-2">Una ausencia también puede deberse a un cambio de nombre o a una cuenta desactivada.</p>
  <details className="changes"><summary><TrendingUp className="inline accent mr-2" size={18}/>Evolución de seguidores</summary>
  <div className="overflow-auto"><div className="flex items-end gap-3 min-w-max py-2">

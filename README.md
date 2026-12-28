@@ -24,3 +24,7 @@ Con Chromium instalado en /usr/bin/chromium, ejecuta VITE_GOOGLE_CLIENT_ID=test.
 Al elegir un ZIP directamente, insta33 guarda en localStorage las últimas listas por cuenta, los cambios más recientes y los recuentos por fecha. Conserva el nombre original del archivo para identificar la cuenta y la fecha. Una exportación anterior se consulta sin sobrescribir el historial. Si el archivo se renombra, se solicita el usuario y se usa la fecha de importación.
 
 Usa el mismo navegador y dispositivo para consultar el último análisis. Cualquier persona que use ese perfil de navegador puede verlo. La opción Borrar historial elimina solo los datos de la cuenta seleccionada. El modo privado, los límites de almacenamiento y el borrado de datos del navegador pueden impedir la conservación. Google Drive sigue comparando por separado sus dos últimos ZIP.
+
+## Perfiles confirmados
+
+La lista y el CSV incluyen únicamente las cuentas ausentes de seguidores y presentes en seguidos que hayas marcado como accesibles tras abrir el enlace. El navegador no puede verificar el resultado de Instagram. La confirmación es manual y puede quedar desactualizada. Se guarda por usuario para ZIP locales identificados y se borra al eliminar el historial. En Drive solo dura durante la consulta.

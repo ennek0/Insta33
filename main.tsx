@@ -7,38 +7,79 @@ import {authorize,clientId,cloudFiles,DriveError,loadGoogle} from './google'
 import '@fontsource-variable/manrope'
 import './style.css'
 
-const labels=['No te siguen','No sigues','Mutuos']
-const colors=['#9653fa','#fa488c','#ff9042']
-
-function Results({groups}:{groups:string[][]}){
- const [tab,setTab]=useState(0),[q,query]=useState(''),[limit,more]=useState(100)
- const visible=groups[tab].filter(u=>u.includes(q.trim().replace(/^@/,'').toLowerCase()))
- const [a,b,c]=groups.map(g=>g.length), total=a+b+c
- function csv(all:boolean){
-  const rows=(all?groups:groups.map((_,i)=>i===tab?visible:[])).flatMap((g,i)=>g.map(u=>[u,labels[i],'https://www.instagram.com/'+u+'/'].join(',')))
+type Decision='yes'|'no'
+function Results({groups,user}:{groups:string[][],user?:string}){
+ const key=user?'insta33:reviews:'+user:''
+ const [marks,set]=useState<Map<string,Decision>>(()=>{
+  try{return new Map(JSON.parse(localStorage.getItem(key)||'[]'))}catch{return new Map()}
+ })
+ const [warning,warn]=useState(false)
+ const [query,search]=useState('')
+ const [index,move]=useState(0)
+ const [review,show]=useState(false)
+ const [opened,open]=useState('')
+ const [undo,remember]=useState<string>()
+ const candidates=groups[0]
+ const confirmed=candidates.filter(u=>marks.get(u)==='yes')
+ const pending=candidates.filter(u=>!marks.has(u))
+ const skipped=candidates.length-confirmed.length-pending.length
+ const current=pending[index%pending.length]
+ const visible=confirmed.filter(u=>u.includes(query.trim().replace(/^@/,'').toLowerCase()))
+ function save(next:Map<string,Decision>){
+  set(next);open('')
+  if(key)try{localStorage.setItem(key,JSON.stringify([...next]));warn(false)}catch{warn(true)}
+ }
+ function mark(u:string,decision?:Decision){
+  const next=new Map(marks)
+  if(decision)next.set(u,decision)
+  else next.delete(u)
+  remember(decision?u:undefined)
+  save(next)
+ }
+ function csv(){
+  const rows=visible.map(u=>u+',https://www.instagram.com/'+u+'/')
   const link=document.createElement('a')
-  link.href=URL.createObjectURL(new Blob(['\uFEFFUsuario,Grupo,Perfil\r\n'+rows.join('\r\n')],{type:'text/csv;charset=utf-8'}))
-  link.download='insta33'+(all?'':'-'+tab)+'.csv'
+  link.href=URL.createObjectURL(new Blob(['\uFEFFUsuario,Perfil\r\n'+rows.join('\r\n')],{type:'text/csv;charset=utf-8'}))
+  link.download='insta33-confirmados.csv'
   link.click()
   setTimeout(()=>URL.revokeObjectURL(link.href),1000)
  }
- return <section className="card text-left">
- <p className="my-4">{b+c} seguidores · {a+c} seguidos</p>
- <div className="grid grid-cols-3 gap-2">{groups.map((g,i)=><button className="stat" key={i} aria-pressed={tab===i} onClick={()=>{setTab(i);more(100)}}><strong style={{color:colors[i]}}>{g.length}</strong>{labels[i]}</button>)}</div>
- <div className="flex rounded-full overflow-hidden h-3 my-5 bg-gray-200" aria-label="Distribución de cuentas">{groups.map((g,i)=><span key={i} style={{width:100*g.length/(total||1)+'%',background:colors[i]}}/>)}</div>
- <h2 className="mb-4">{['No te siguen de vuelta','Te siguen y tú no les sigues','Seguimiento mutuo'][tab]} ({groups[tab].length})</h2>
- <div className="field"><Search/><input placeholder="Buscar usuario" aria-label="Buscar usuario" value={q} onChange={e=>{query(e.target.value);more(100)}}/></div>
- <div className="flex flex-wrap gap-3 justify-between my-5"><button className="small" onClick={()=>csv(true)}><Download/>Todo en CSV</button><button className="small" disabled={!visible.length} onClick={()=>csv(false)}>CSV del filtro ({visible.length})</button></div>
- {!visible.length&&<p>No hay usuarios en esta selección.</p>}
- {visible.slice(0,limit).map(u=><a key={u} className="row" href={'https://www.instagram.com/'+u+'/'} target="_blank" rel="noopener noreferrer">@{u}<ExternalLink/></a>)}
- {visible.length>limit&&<button className="small mt-4" onClick={()=>more(limit+50)}>Mostrar más</button>}
+ return <section className="card text-left reviewed">
+ <h2>No te siguen de vuelta</h2>
+ <p className="mt-2 text-sm" role="status">{confirmed.length} confirmados por ti · {pending.length} pendientes · {skipped} ocultos</p>
+ <p className="mt-3 text-sm">El ZIP no indica si una cuenta sigue activa. Abre cada perfil y confirma que puedes verlo. Solo esos nombres aparecerán en tu lista.</p>
+ {warning&&<p role="alert">No se han podido guardar las decisiones en este navegador.</p>}
+ {!key&&<p className="mt-2 text-sm">Las decisiones solo se conservan durante esta consulta.</p>}
+ {pending.length>0&&<button className="cta" onClick={()=>show(!review)}>{review?'Cerrar revisión':'Revisar pendientes ('+pending.length+')'}</button>}
+ {review&&current&&<div className="my-4 p-4 rounded-xl bg-violet-500/10">
+ <p className="text-sm">Perfil pendiente de revisión</p>
+ <a className="row" href={'https://www.instagram.com/'+current+'/'} target="_blank" rel="noopener noreferrer" onClick={()=>open(current)}>@{current}<ExternalLink/></a>
+ <div className="flex flex-wrap gap-2 mt-3">
+ <button className="small" disabled={opened!==current} onClick={()=>mark(current,'yes')}>Se abre</button>
+ <button className="small" onClick={()=>mark(current,'no')}>Ocultar</button>
+ {pending.length>1&&<button className="small" onClick={()=>{move(index+1);open('')}}>Saltar</button>}
+ </div></div>}
+ <div className="flex flex-wrap gap-3 my-4">
+ {undo&&<button className="help" onClick={()=>mark(undo)}>Deshacer última marca</button>}
+ {!!skipped&&<button className="help" onClick={()=>{
+ const next=new Map(marks)
+ for(const u of candidates)if(next.get(u)==='no')next.delete(u)
+ save(next);remember(undefined);move(0);show(true)
+ }}>Volver a revisar ocultos</button>}
+ </div>
+ {confirmed.length>0&&<>
+ <div className="field"><Search/><input placeholder="Buscar entre confirmados" aria-label="Buscar usuario" value={query} onChange={e=>search(e.target.value)}/></div>
+ <button className="small my-4" disabled={!visible.length} onClick={csv}><Download/>Exportar CSV ({visible.length})</button>
+ {!visible.length&&<p>Sin coincidencias.</p>}
+ {visible.map(u=><div key={u} className="row"><a className="flex gap-2 items-center min-w-0 break-all" href={'https://www.instagram.com/'+u+'/'} target="_blank" rel="noopener noreferrer">@{u}<ExternalLink className="shrink-0"/></a><button className="help" onClick={()=>mark(u,'no')}>Ocultar</button></div>)}
+ </>}
+ {!candidates.length&&<p>Todas las cuentas que sigues te siguen según el ZIP.</p>}
  </section>
 }
 
 type Session={token:string,until:number}
 function Dashboard({session,exit}:{session:Session,exit:(message?:string)=>void}){
  const [groups,result]=useState<string[][]>()
- const [lost,loss]=useState<string[]>([])
  const [status,say]=useState('Buscando tus exportaciones en Drive…')
  const [retry,refresh]=useState(0)
  const [busy,wait]=useState(true)
@@ -73,11 +114,11 @@ function Dashboard({session,exit}:{session:Session,exit:(message?:string)=>void}
      }
     }
     if(signal.aborted)return
-    result(current);loss(diff);say(message);last=key
+    result(current);say(message);last=key
    }catch(e){
     if(signal.aborted)return
     if(e instanceof DriveError&&e.message.startsWith('Sesión'))return exit(e.message)
-    last='';result(undefined);loss([])
+    last='';result(undefined)
     say(e instanceof DriveError?e.message:'No se pudo completar el análisis. Comprueba tu conexión y que el ZIP incluya ambas listas.')
    }finally{running=false;if(!signal.aborted)wait(false)}
   }
@@ -100,7 +141,6 @@ function Dashboard({session,exit}:{session:Session,exit:(message?:string)=>void}
    <p>Al volver a esta pestaña, insta33 buscará el archivo automáticamente.</p>
    <div className="flex flex-wrap gap-3 mt-4"><a className="small" target="_blank" rel="noreferrer" href="https://accountscenter.instagram.com/info_and_permissions/">Abrir Instagram <ExternalLink/></a><a className="small" target="_blank" rel="noreferrer" href="https://drive.google.com/drive/my-drive">Abrir Drive <ExternalLink/></a></div>
   </section>}
-  {!!lost.length&&<details className="card mt-4 text-left"><summary className="cursor-pointer">Ver cuentas ausentes ({lost.length})</summary>{lost.map(x=><a key={x} className="row" href={'https://www.instagram.com/'+x+'/'} target="_blank" rel="noreferrer">@{x}<ExternalLink/></a>)}</details>}
   <button className="small mx-auto mt-5" disabled={busy} onClick={()=>refresh(retry+1)}><RefreshCw className={busy?'animate-spin':''}/>{busy?'Sincronizando…':'Actualizar'}</button>
  </main>
 }
@@ -160,12 +200,12 @@ function App(){
  {profiles.some(x=>x.user===local.user)&&<Delete onClick={()=>{if(forget(local.user))home()}}/>}
  </div>
  <Trends data={local} note={note}/>
- <Results groups={local.groups}/>
+ <Results groups={local.groups} user={local.user}/>
  </main>:session?<Dashboard session={session} exit={exit}/>:<main className="login mx-auto text-center">
  <section className="card">
  <div className="orbit" aria-hidden="true"><div><Heart fill="currentColor"/></div><span><UsersRound size={48}/></span><div><UserPlus/></div></div>
  <h1>¿Quién no te sigue<br/><span>de vuelta?</span></h1>
- <p className="subtitle">Selecciona el ZIP de Instagram sin descomprimirlo. Verás los nombres de usuario al instante.</p>
+ <p className="subtitle">Selecciona el ZIP de Instagram sin descomprimirlo. Revisa qué perfiles se abren y guarda tu lista de confirmados.</p>
  <input hidden ref={picker} type="file" accept=".zip,application/zip,application/x-zip-compressed" onChange={e=>{const file=e.target.files?.[0];e.target.value='';upload(file)}}/>
  <button className="cta" disabled={busy} onClick={()=>picker.current?.click()}><FileUp/>Seleccionar ZIP de Instagram</button>
  <p className="text-sm mt-3">Guardamos las listas y su evolución en este navegador. El ZIP no se guarda.</p>
