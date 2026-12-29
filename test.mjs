@@ -12,7 +12,7 @@ try{
  assert(await page.locator('.dark').count())
  await page.setViewportSize({width:360,height:800})
  async function upload(day,users,user='test'){
-  const buffer=Buffer.from(zipSync({'followers_1.json':strToU8(JSON.stringify(users)),'following.json':strToU8('["uno","dos"]')}))
+  const buffer=Buffer.from(zipSync({'followers_1.json':strToU8(JSON.stringify(users)),'following.json':strToU8('["uno","dos","__deleted__00000000000000000"]')}))
   await page.setInputFiles('input[type=file]',{name:'instagram-'+user+'-2026-01-0'+day+'-info.zip',mimeType:'application/zip',buffer})
   await page.waitForSelector('.reviewed')
  }
@@ -25,6 +25,10 @@ try{
  for(let n=0;n<2;n++){
   await upload(2,['dos','tres','cuatro'])
   if(!n){
+   await page.waitForSelector('text=Pendientes: 1')
+   await page.click('text=Comprobar un usuario')
+   await page.fill('[aria-label="Usuario exacto"]','@UNO')
+   await page.waitForSelector('text=En seguidores: no · En seguidos: sí')
    assert.equal(await page.locator('.reviewed a').count(),0)
    await page.click('text=Revisar pendientes')
    assert(await page.isDisabled('text=Se abre'))

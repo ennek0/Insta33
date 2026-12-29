@@ -19,7 +19,13 @@ function Results({groups,user}:{groups:string[][],user?:string}){
  const [review,show]=useState(false)
  const [opened,open]=useState('')
  const [undo,remember]=useState<string>()
- const candidates=groups[0]
+ const [lookup,find]=useState('')
+ const handle=lookup.trim().replace(/^@/,'').toLowerCase()
+ const candidates=groups[0].filter(u=>!/^__deleted__[a-z0-9_]+$/i.test(u))
+ const excluded=groups[0].length-candidates.length
+ const mutual=groups[2].includes(handle)
+ const follows=mutual||groups[0].includes(handle)
+ const follower=mutual||groups[1].includes(handle)
  const confirmed=candidates.filter(u=>marks.get(u)==='yes')
  const pending=candidates.filter(u=>!marks.has(u))
  const skipped=candidates.length-confirmed.length-pending.length
@@ -46,8 +52,16 @@ function Results({groups,user}:{groups:string[][],user?:string}){
  }
  return <section className="card text-left reviewed">
  <h2>No te siguen de vuelta</h2>
- <p className="mt-2 text-sm" role="status">{confirmed.length} confirmados por ti · {pending.length} pendientes · {skipped} ocultos</p>
- <p className="mt-3 text-sm">El ZIP no indica si una cuenta sigue activa. Abre cada perfil y confirma que puedes verlo. Solo esos nombres aparecerán en tu lista.</p>
+ <p className="mt-2 text-sm">En el ZIP · {groups[1].length+groups[2].length} seguidores · {groups[0].length+groups[2].length} seguidos</p>
+ {excluded>0&&<p className="mt-2 text-sm">Registros excluidos por la marca de cuenta eliminada: {excluded}.</p>}
+ <details className="changes">
+ <summary>Comprobar un usuario en el ZIP</summary>
+ <div className="field"><Search/><input placeholder="@usuario" aria-label="Usuario exacto" autoCapitalize="none" spellCheck={false} value={lookup} onChange={e=>find(e.target.value)}/></div>
+ {handle&&<p className="mt-2 text-sm" aria-live="polite">En seguidores: {follower?'sí':'no'} · En seguidos: {follows?'sí':'no'}</p>}
+ <p className="my-2 text-xs">Busca el nombre exacto de la fecha de exportación. Si las cifras difieren mucho de Instagram, comprueba que elegiste todo el periodo y la cuenta correcta.</p>
+ </details>
+ <p className="mt-2 text-sm" role="status">{confirmed.length} confirmados por ti · Pendientes: {pending.length} · {skipped} ocultos</p>
+ <p className="mt-3 text-sm">Solo revisamos cuentas de seguidos que faltan en seguidores. Antes de continuar, comprueba que Instagram esté abierto con la misma cuenta del ZIP. Abrir un perfil no confirma si te sigue hoy.</p>
  {warning&&<p role="alert">No se han podido guardar las decisiones en este navegador.</p>}
  {!key&&<p className="mt-2 text-sm">Las decisiones solo se conservan durante esta consulta.</p>}
  {pending.length>0&&<button className="cta" onClick={()=>show(!review)}>{review?'Cerrar revisión':'Revisar pendientes ('+pending.length+')'}</button>}
@@ -73,7 +87,7 @@ function Results({groups,user}:{groups:string[][],user?:string}){
  {!visible.length&&<p>Sin coincidencias.</p>}
  {visible.map(u=><div key={u} className="row"><a className="flex gap-2 items-center min-w-0 break-all" href={'https://www.instagram.com/'+u+'/'} target="_blank" rel="noopener noreferrer">@{u}<ExternalLink className="shrink-0"/></a><button className="help" onClick={()=>mark(u,'no')}>Ocultar</button></div>)}
  </>}
- {!candidates.length&&<p>Todas las cuentas que sigues te siguen según el ZIP.</p>}
+ {!candidates.length&&<p>No hay perfiles para revisar en esta exportación.</p>}
  </section>
 }
 
