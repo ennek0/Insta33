@@ -1,32 +1,206 @@
-import {chromium} from 'playwright-core'
-import {zipSync,strToU8} from 'fflate'
+import { chromium } from 'playwright-core'
+import { zipSync, strToU8 } from 'fflate'
 import assert from 'node:assert/strict'
-const browser=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox']})
-try{
- const page=await browser.newPage({viewport:{width:360,height:800},isMobile:true,hasTouch:true})
- page.setDefaultTimeout(4000)
- let updated=false
- await page.route('https://accounts.google.com/gsi/client',route=>route.fulfill({contentType:'text/javascript',body:`window.google={accounts:{oauth2:{initTokenClient:opts=>({requestAccessToken:()=>opts.callback({scope:opts.scope,access_token:'test',expires_in:3600})}),revoke:()=>{}}}}`}))
- await page.route('https://www.googleapis.com/**',route=>{
-  const url=new URL(route.request().url())
-  assert.equal(route.request().headers().authorization,'Bearer test')
-  if(url.searchParams.has('q')){
-   if(url.searchParams.get('q').includes("name='insta33'"))return route.fulfill({json:{files:[{id:'folder'}]}})
-   return route.fulfill({json:{files:(updated?['new','old']:['old']).map(id=>({id,name:id+'.zip'}))}})
+import fs from 'node:fs'
+const browser = await chromium.launch({
+  executablePath: process.env.CHROMIUM || '/usr/bin/chromium',
+  args: ['--no-sandbox'],
+})
+const url = process.env.TEST_URL || 'http://localhost:4173'
+const make = (users) =>
+  Buffer.from(
+    zipSync({
+      'followers_1.json': strToU8(JSON.stringify(users)),
+      'following.json': strToU8('["uno","dos"]'),
+    }),
+  )
+try {
+  const page = await browser.newPage({
+    viewport: { width: 375, height: 812 },
+    isMobile: true,
+    hasTouch: true,
+  })
+  page.setDefaultTimeout(5000)
+  page.on('pageerror', console.error)
+  page.on('console', (m) => {
+    if (m.type() === 'error') console.error(m.text().slice(0, 200))
+  })
+  await page.route('**/*', (route) =>
+    route.request().url().startsWith(url) ? route.continue() : route.abort(),
+  )
+  await page.goto(url, { waitUntil: 'networkidle' })
+  if (process.env.SHOTS)
+    await page.screenshot({ path: '/tmp/home33.png', fullPage: true })
+  const fit = async () =>
+    assert(await page.evaluate(() => document.body.scrollWidth <= innerWidth))
+  await fit()
+  await page.click('.guide')
+  await page.click('dialog button')
+  const upload = async (files) => {
+    await page.setInputFiles('input[type=file]', files)
+    await page.waitForSelector('.stats, [role=alert]')
+    if (await page.locator('[role=alert]').count())
+      throw Error(await page.innerText('[role=alert]'))
+    await fit()
   }
-  const followers=url.pathname.endsWith('/old')?['uno','dos']:['uno']
-  return route.fulfill({body:Buffer.from(zipSync({'followers_1.json':strToU8(JSON.stringify(followers)),'following.json':strToU8('["uno","dos"]')}))})
- })
- await page.goto(process.env.TEST_URL||'http://localhost:4173')
- await page.click('summary')
- await page.click('text=Continuar con Google')
- await page.waitForSelector('.reviewed')
- updated=true
- await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')))
- await page.click('text=Revisar pendientes')
- await page.waitForSelector('text=@dos')
- assert(await page.evaluate(()=>document.body.scrollWidth<=360))
- await page.click('text=Salir')
- await page.waitForSelector('summary'); assert.equal(await page.locator('.reviewed').count(),0)
- console.log('OK móvil')
-}finally{await browser.close()}
+  for (const path of process.argv.slice(2)) {
+    await upload(path)
+    console.log('ZIP real', await page.locator('.stats b').allTextContents())
+    await page.click('.brand')
+  }
+  await page.setInputFiles('input[type=file]', [
+    {
+      name: 'followers_1.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from('["Uno"]'),
+    },
+    {
+      name: 'followers_2.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from('["dos"]'),
+    },
+    {
+      name: 'following.html',
+      mimeType: 'text/html',
+      buffer: Buffer.from('<a href="https://instagram.com/UNO/">UNO</a>'),
+    },
+  ])
+  await page.fill('input[placeholder="@usuario"]', 'loose')
+  await page.fill('input[type=date]', '2026-01-02')
+  await page.check('input[type=checkbox]')
+  await page.click('text=Ver análisis')
+  await page.waitForSelector('.stats')
+  assert.deepEqual(await page.locator('.stats b').allTextContents(), [
+    '0',
+    '2',
+    '1',
+    '1',
+    '—',
+    '—',
+  ])
+  await page.click('.brand')
+  const manual = {
+    name: 'instagram-test-2026-01-01-one.zip',
+    mimeType: 'application/zip',
+    buffer: make(['uno', 'tres']),
+  }
+  await upload(manual)
+  await page.waitForSelector('text=@dos')
+  await page.fill('input[type=search]', '@DO')
+  assert.equal(await page.locator('a.person').count(), 1)
+  const download = page.waitForEvent('download')
+  await page.click('text=CSV')
+  const exported = fs.readFileSync(await (await download).path(), 'utf8')
+  assert(exported.includes('dos,No te siguen,https://www.instagram.com/dos/'))
+  await page.click('.history summary')
+  await page.click('.brand')
+  await page.setInputFiles('input[type=file]', {
+    ...manual,
+    buffer: Buffer.from('bad'),
+  })
+  await page.waitForSelector('[role=alert]')
+  await page.reload()
+  await page.click('.saved .person:has-text("@test")')
+  await page.waitForSelector('text=@dos')
+  await page.click('.brand')
+  await page.click('.theme, [aria-label="Modo oscuro"]')
+  await page.setViewportSize({ width: 1280, height: 850 })
+  await page.evaluate(() =>
+    Promise.all(document.getAnimations().map((a) => a.finished)),
+  )
+  if (process.env.SHOTS)
+    await page.screenshot({ path: '/tmp/desktop33.png', fullPage: true })
+  await page.click('[aria-label="Modo claro"]')
+  await page.once('dialog', (d) => d.accept())
+  await page.click('text=Borrar todo')
+  await page.waitForSelector('.saved', { state: 'detached' })
+  let version = 1
+  const blobs = {
+    1: make(['uno', 'dos']),
+    2: make(['dos', 'tres']),
+    3: Buffer.from('broken'),
+  }
+  const item = () => ({
+    id: 'selected',
+    name: 'instagram-demo-2026-01-0' + version + '-export.zip',
+    version: String(version),
+    size: String(blobs[version].length),
+  })
+  await page.route('https://accounts.google.com/gsi/client', (route) =>
+    route.fulfill({
+      contentType: 'text/javascript',
+      body: `window.google={accounts:{oauth2:{initTokenClient:opts=>({requestAccessToken:()=>opts.callback({scope:opts.scope,access_token:'test',expires_in:3600})}),revoke:()=>{}}}} `,
+    }),
+  )
+  await page.route('https://www.googleapis.com/**', (route) => {
+    const u = new URL(route.request().url())
+    assert.equal(route.request().headers().authorization, 'Bearer test')
+    const q = u.searchParams.get('q')
+    if (q)
+      return route.fulfill({
+        json: {
+          files: q.includes("'root'")
+            ? [{ id: 'folder' }]
+            : [
+                item(),
+                {
+                  ...item(),
+                  id: 'other',
+                  name: 'instagram-other-2026-03-01-test.zip',
+                },
+              ],
+        },
+      })
+    assert(u.pathname.endsWith('/selected'))
+    return u.searchParams.has('alt')
+      ? route.fulfill({ body: blobs[version] })
+      : route.fulfill({ json: item() })
+  })
+  await page.click('text=Conectar Drive')
+  await page.click('text=Autorizar lectura')
+  await page.click('text=instagram-demo-')
+  await page.waitForSelector('.stats')
+  version = 2
+  await page.evaluate(() =>
+    document.dispatchEvent(new Event('visibilitychange')),
+  )
+  await page.waitForSelector('text=@uno')
+  assert.deepEqual(await page.locator('.stats b').allTextContents(), [
+    '1',
+    '2',
+    '2',
+    '1',
+    '1',
+    '1',
+  ])
+  version = 3
+  await page.click('text=Revisar ahora')
+  await page.waitForSelector('text=Se conserva el último análisis válido')
+  assert.equal(await page.locator('a.person').count(), 1)
+  await page.click('text=Desconectar')
+  assert.equal(await page.locator('.drive').count(), 0)
+  if (process.env.TEST_PICKER) {
+    await page.route('https://apis.google.com/js/api.js', (r) =>
+      r.fulfill({
+        contentType: 'text/javascript',
+        body: `
+     window.gapi={load:(name,opts)=>opts.callback()}
+     window.google.picker={DocsView:class{setMimeTypes(){return this}},PickerBuilder:class{
+     setAppId(){return this} setDeveloperKey(){return this} setOAuthToken(){return this}
+     setLocale(){return this} addView(){return this} setCallback(fn){this.fn=fn;return this}
+     build(){return this} setVisible(){this.fn({action:'picked',docs:[{id:'selected'}]})}}}
+    `,
+      }),
+    )
+    version = 2
+    await page.click('.brand')
+    await page.click('text=Conectar Drive')
+    await page.click('text=Elegir ZIP con Google')
+    await page.waitForSelector('text=Ya estaba analizado.')
+    await page.click('text=Desconectar')
+    console.log('OK selector simulado')
+  }
+  console.log('OK móvil, historial, importación local y Drive simulado')
+} finally {
+  await browser.close()
+}

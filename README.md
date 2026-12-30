@@ -1,30 +1,38 @@
 # insta33
 
-Aplicación React y TypeScript para comparar exportaciones de Instagram en el navegador. Selecciona el ZIP original sin descomprimir para ver primero las cuentas que no te siguen de vuelta. Google Drive es opcional. No necesita contraseña de Instagram.
-
-## Configuración
-
-1. Activa Google Drive API y configura el consentimiento en Google Cloud. Añade usuarios de prueba si corresponde. El alcance restringido drive.readonly puede requerir verificación de Google para uso público.
-2. Crea un cliente OAuth de tipo aplicación web y registra los orígenes donde se ejecutará, por ejemplo https://insta33.vercel.app y http://localhost:5173.
-3. El ID público de insta33 ya está incluido en google.ts. Para cambiarlo, configura VITE_GOOGLE_CLIENT_ID en Vercel y vuelve a desplegar. Para desarrollo copia .env.example como .env.local y configura el mismo ID. Nunca incluyas el secreto.
-4. Usa Node 24, npm ci y npm run dev. Para producción ejecuta npm run build y sirve dist mediante HTTPS.
+Analizador local de exportaciones de Instagram para móvil y escritorio. React, TypeScript, Vite y Tailwind. Despliegue estático en Vercel. No hay un servidor de perfiles.
 
 ## Uso
 
-Guarda un ZIP completo de seguidores y seguidos por fecha en Mi unidad/insta33. Usa una única cuenta de Instagram por carpeta. La web analiza los dos ZIP más recientes por fecha de modificación al entrar, al recuperar la visibilidad y cada 30 segundos mientras esté visible. Instagram debe generar cada exportación. Las ausencias pueden deberse también a cambios de nombre, bajas o exportaciones incompletas.
+1. Abre el Centro de cuentas desde la guía. Elige la cuenta correcta y exporta al dispositivo solo Seguidores y seguidos, durante todo el periodo, en JSON o HTML.
+2. Elige el ZIP original o selecciona todas las partes sueltas de la misma cuenta y fecha en una sola operación. Si el nombre del archivo no identifica la cuenta y la fecha, confírmalas. No combines exportaciones. Los nombres de archivo no acreditan titularidad.
+3. Para Drive guarda un ZIP completo por fecha con nombre original en Mi unidad/insta33. Autoriza la lectura y elige una exportación. Las actualizaciones comprueban solo los ZIP cuyo nombre identifica la misma cuenta. Las versiones distintas del mismo día requieren confirmación. Se revisa al recuperar visibilidad y una vez por minuto con la página visible mientras siga vigente la autorización. No hay ejecución en segundo plano ni renovación persistente.
+4. Vuelve a Inicio para ver el último análisis de cada cuenta. El historial conserva recuentos, las listas más recientes y los cambios de la última comparación en localStorage. Los ZIP y tokens no se guardan. Cualquier persona que use ese perfil de navegador puede acceder al historial. Borrar todo elimina los historiales, preferencias y marcas anteriores de insta33. Desconectar solicita revocar la concesión a Google. Cerrar la página o volver a Inicio descarta la sesión en memoria. Para gestionar permisos anteriores visita https://myaccount.google.com/connections.
 
-Google concede lectura de todo Drive. El navegador consulta la carpeta indicada y procesa los ZIP localmente. El token está en memoria hasta salir, recargar o caducar. Salir solicita la revocación del permiso. El acceso a los archivos depende de Google, sin sesiones de servidor.
+## Precisión y seguridad
+
+- La diferencia entre seguidos y seguidores incluye las cuentas que figuran en el archivo. No se consulta la disponibilidad de los perfiles. Las marcas de cuenta eliminada no generan enlaces. Se comparan nombres normalizados, no identificadores estables. Una ausencia no demuestra que alguien pulsara Dejar de seguir.
+- El lector opera en un worker con límite de 60 segundos, 512 MiB de entrada y 64 MiB totales de listas. Comprueba integridad ZIP, estructura, nombres, numeración y duplicados. No extrae archivos al disco, no ejecuta el HTML y descarta otros contenidos. Los errores no se guardan como listas vacías.
+- Si Instagram omite la última parte, limita el intervalo o proporciona listas antiguas sin indicarlo, no es posible demostrar integridad semántica. Contrasta los totales. No mezcles usuarios con el mismo alias reutilizado. Los recuentos anteriores a esta versión no contienen todos los campos.
+- Los permisos, la edad y la elegibilidad dependen de la cuenta y el servicio. No se solicitan claves de Instagram, cookies ni privilegios privados. Usa únicamente tus propias exportaciones autorizadas.
+
+## Configuración
+
+Node 24. Ejecuta `npm ci`, `npm run dev` y `npm run build`. En Vercel usa Vite con salida dist. Los encabezados están en vercel.json. Las variables VITE_ son públicas. Nunca incluyas secretos ni tokens.
+
+- Google Cloud requiere una aplicación OAuth web, API de Drive y origen JavaScript autorizado (https://insta33.vercel.app para producción). El identificador público se puede cambiar con VITE_GOOGLE_CLIENT_ID. Revisa audiencia, cuentas de prueba, dominios y política de privacidad antes del uso público.
+- Para selección limitada habilita [Google Picker](https://developers.google.com/workspace/drive/picker/guides/web-picker) y configura VITE_GOOGLE_PICKER_KEY como clave de navegador del mismo proyecto restringida a Picker y los orígenes permitidos. Vuelve a desplegar. Sin clave la opción no se ofrece. El permiso drive.file permite leer y modificar archivos autorizados. insta33 solo hace GET y vigila el ID seleccionado. Los ZIP nuevos con otros ID requieren selección.
+- El modo opcional de detección de archivos nuevos solicita drive.readonly, restringido y de alcance global. No hay un permiso de lectura limitado a todos los futuros archivos de una carpeta. La app consulta solo la carpeta indicada y descarga la selección y sus novedades de la misma cuenta. Para producción puede requerir verificación adicional y evaluación de seguridad. [Permisos de Drive](https://developers.google.com/workspace/drive/api/guides/api-specific-auth). Sin permisos se puede usar el selector local del dispositivo.
+
+## Portabilidad de Meta
+
+[Export Your Information](https://developers.facebook.com/docs/data-portability) funciona como transferencia iniciada por el usuario hacia un destino autorizado. La [guía de enlaces](https://developers.facebook.com/documentation/data-portability/deep-link-guide) documenta GoogleDrive y frecuencias diaria, semanal, mensual y anual en determinadas combinaciones. La [tabla de secciones](https://developers.facebook.com/documentation/data-portability/deep-link-params) enumera IG_CONTACTS en Conexiones de Instagram. FOLLOWERS y FRIENDS_V2 pertenecen a Facebook. No se ha verificado un par de listas completas de Instagram para transferencias externas, tampoco en la UE. No se debe equiparar la disponibilidad del ZIP local con la transferencia periódica. Las opciones se comprueban en el Centro de cuentas según usuario y destino.
+
+La guía enlaza a EYI mediante meta.ts. El enlace a Google Drive propone Instagram, JSON y todo el periodo y deja al titular seleccionar datos y frecuencia. No inicia una transferencia por sí mismo. Si Meta no permite ambas listas, usa la exportación al dispositivo. El inicio de sesión ordinario de Instagram tampoco resuelve la consulta.
+
+Antes de habilitar insta33 como destino propio, confirmar las dos listas y su formato con Meta. La [guía de alta](https://developers.facebook.com/documentation/data-portability/onboarding-guide) exige registro DTI de nivel 2 para archivos, empresa verificada, aplicación Data Transfer, política pública de privacidad y derechos, seguridad, OAuth 2.0 y preaprobación. Después se necesita implementar el receptor de servidor autorizado por el usuario y el adaptador DTP según la especificación aprobada, validar entregas y revocaciones, superar las pruebas y la revisión final. Solo entonces usar el ID de servicio aprobado en transfer(). No se ha desplegado ningún receptor ficticio ni se han solicitado permisos de Meta. La aplicación actual procesa únicamente archivos.
 
 ## Pruebas
 
-Con Chromium instalado en /usr/bin/chromium, ejecuta VITE_GOOGLE_CLIENT_ID=test.apps.googleusercontent.com npm run build y npm run preview. En otra terminal ejecuta npm test y node mobile.test.mjs. La prueba móvil simula OAuth y Drive, sin credenciales reales.
-
-## Historial local
-
-Al elegir un ZIP directamente, insta33 guarda en localStorage las últimas listas por cuenta, los cambios más recientes y los recuentos por fecha. Conserva el nombre original del archivo para identificar la cuenta y la fecha. Una exportación anterior se consulta sin sobrescribir el historial. Si el archivo se renombra, se solicita el usuario y se usa la fecha de importación.
-
-Usa el mismo navegador y dispositivo para consultar el último análisis. Cualquier persona que use ese perfil de navegador puede verlo. La opción Borrar historial elimina solo los datos de la cuenta seleccionada. El modo privado, los límites de almacenamiento y el borrado de datos del navegador pueden impedir la conservación. Google Drive sigue comparando por separado sus dos últimos ZIP.
-
-## Perfiles confirmados
-
-La lista y el CSV incluyen únicamente las cuentas ausentes de seguidores y presentes en seguidos que hayas marcado como accesibles tras abrir el enlace. El navegador no puede verificar el resultado de Instagram. La confirmación es manual y puede quedar desactualizada. Se guarda por usuario para ZIP locales identificados y se borra al eliminar el historial. En Drive solo dura durante la consulta.
+- `npm test` ejecuta pruebas de datos y sincronización sin red.
+- Con la compilación lista, ejecuta `npm run preview` y en otra terminal `node mobile.test.mjs`. Usa Chromium en /usr/bin/chromium, configurable mediante CHROMIUM. La prueba usa Drive simulado, sin conexiones reales ni datos de producción. Admite rutas locales de ZIP tras el nombre del script para verificar los recuentos sin publicar datos.

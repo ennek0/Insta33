@@ -1,66 +1,138 @@
-import {chromium} from 'playwright-core'
-import {zipSync,strToU8} from 'fflate'
+import test from 'node:test'
 import assert from 'node:assert/strict'
-const browser=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox']})
-try{
- const page=await browser.newPage()
- page.setDefaultTimeout(4000)
- await page.goto(process.env.TEST_URL||'http://localhost:4173')
- await page.waitForSelector('.cta')
- assert.equal(await page.locator('input:visible,.reviewed').count(),0)
- await page.click('.theme')
- assert(await page.locator('.dark').count())
- await page.setViewportSize({width:360,height:800})
- async function upload(day,users,user='test'){
-  const buffer=Buffer.from(zipSync({'followers_1.json':strToU8(JSON.stringify(users)),'following.json':strToU8('["uno","dos","__deleted__00000000000000000"]')}))
-  await page.setInputFiles('input[type=file]',{name:'instagram-'+user+'-2026-01-0'+day+'-info.zip',mimeType:'application/zip',buffer})
-  await page.waitForSelector('.reviewed')
- }
- const home=()=>page.click('text=Analizar otro ZIP')
- await upload(1,['uno','dos'])
- await page.reload()
- await page.click('text=Ver último análisis')
- await page.waitForSelector('text=Primer análisis guardado')
- await home()
- for(let n=0;n<2;n++){
-  await upload(2,['dos','tres','cuatro'])
-  if(!n){
-   await page.waitForSelector('text=Pendientes: 1')
-   await page.click('text=Comprobar un usuario')
-   await page.fill('[aria-label="Usuario exacto"]','@UNO')
-   await page.waitForSelector('text=En seguidores: no · En seguidos: sí')
-   assert.equal(await page.locator('.reviewed a').count(),0)
-   await page.click('text=Revisar pendientes')
-   assert(await page.isDisabled('text=Se abre'))
-   await page.context().route('https://www.instagram.com/**',r=>r.abort())
-   await page.click('.reviewed a')
-   await page.click('text=Se abre')
+import { zipSync, strToU8 } from 'fflate'
+import { analyze } from './parse.ts'
+import { identity, commit, read, erase, accounts } from './model.ts'
+import { newest, signature } from './sync.ts'
+const file = (name, text) => new File([text], name)
+const zip = (rows) =>
+  file(
+    'test.zip',
+    zipSync(
+      Object.fromEntries(Object.entries(rows).map(([k, v]) => [k, strToU8(v)])),
+    ),
+  )
+const json = file(
+  'followers_1.json',
+  JSON.stringify([
+    {
+      string_list_data: [
+        { value: 'ALICE', href: 'https://Instagram.com/_u/Alice/?hl=es' },
+      ],
+    },
+    '@alice',
+  ]),
+)
+const html = file(
+  'following.html',
+  '<html><body><a href="/alice/">A</a><a href="https://m.instagram.com/bob/?x">B</a></body></html>',
+)
+test('Normalización y diferencia de conjuntos', async () => {
+  assert.deepEqual(
+    await analyze([json, html, file('followers_2.json', '["Carol","alice"]')]),
+    [['bob'], ['carol'], ['alice']],
+  )
+})
+test('ZIP con estructura alternativa, HTML y JSON', async () => {
+  const input = zip({
+    'a/b/followers_1.html': '<a href="https://instagram.com/_u/A">a</a>',
+    'a/b/following.json':
+      '{"relationships_following":[{"title":"B","string_list_data":[{"href":"https://www.instagram.com/b/"}]}]}',
+    'other/messages.json': 'invalid',
+  })
+  assert.deepEqual(await analyze([input]), [['b'], ['a'], []])
+})
+test('Una lista vacía se distingue de una ausente', async () => {
+  assert.deepEqual(await analyze([file('followers.json', '[]'), html]), [
+    ['alice', 'bob'],
+    [],
+    [],
+  ])
+  assert.deepEqual(
+    await analyze([
+      json,
+      file('following.html', '<html><h1>Following</h1></html>'),
+    ]),
+    [[], ['alice'], []],
+  )
+  await assert.rejects(analyze([json]), /Falta/)
+  await assert.rejects(analyze([html]), /Falta/)
+})
+test('Rechaza corrupción, partes ausentes y colisiones', async () => {
+  for (const bad of [
+    [file('bad.zip', 'x')],
+    [json, file('following.json', '{}')],
+    [json, file('following.html', '<html></html>')],
+    [json, file('following.json', '[{"string_list_data":[]}]')],
+    [json, html, file('followers_3.json', '[]')],
+    [json, html, file('followers.json', '["another"]')],
+    [json, file('following.json', '["https://instagram.com.evil.example/a"]')],
+    [zip({ 'x/followers.json': '[]', 'y/following.json': '[]' })],
+    [
+      json,
+      file(
+        'following.json',
+        '[{"value":"x","href":"https://instagram.com/y"}]',
+      ),
+    ],
+  ]) {
+    await assert.rejects(analyze(bad))
   }
-  assert.deepEqual(await page.locator('.reviewed a').allTextContents(),['@uno'])
-  await page.click('text=Evolución de seguidores')
-  assert.deepEqual(await page.locator('.changes a').allTextContents(),[])
-  assert.deepEqual(await page.locator('.changes b').allTextContents(),['2','3'])
-  assert(await page.evaluate(()=>document.body.scrollWidth<=360))
-  await home()
- }
- await upload(1,['uno'])
- await page.waitForSelector('text=ZIP anterior')
- await home()
- await upload(3,['uno'],'otra')
- await page.waitForSelector('text=Primer análisis guardado')
- await home()
- await page.click('text=Ver último análisis · @test')
- await page.waitForSelector('text=Nuevos seguidores')
- await page.click('text=Ocultar')
- assert.equal(await page.locator('.reviewed a').count(),0)
- await page.click('text=Deshacer última marca')
- await home()
- await upload(4,['uno','dos'])
- assert.equal(await page.locator('.reviewed a').count(),0)
- page.once('dialog',d=>d.accept())
- await page.click('text=Borrar historial')
- await page.reload()
- await page.waitForSelector('text=Ver último análisis · @otra')
- assert.equal(await page.locator('text=Ver último análisis · @test').count(),0)
- console.log('OK historial')
-}finally{await browser.close()}
+})
+test('Separa cuentas, conserva el último válido y evita duplicados', () => {
+  const store = {}
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (k) => store[k],
+      setItem: (k, v) => (store[k] = v),
+      removeItem: (k) => delete store[k],
+    },
+  })
+  const a = [['uno'], ['dos'], ['tres']],
+    b = [['dos'], ['cuatro'], ['tres']]
+  commit('test', '2026-01-01', a)
+  assert.equal(commit('test', '2026-01-01', a).duplicate, true)
+  assert.equal(read('test').points.length, 1)
+  commit('test', '2026-01-02', b)
+  commit('another', '2026-01-01', a)
+  assert.deepEqual(read('test').lost, ['dos'])
+  assert.deepEqual(read('test').gained, ['cuatro'])
+  assert.deepEqual(read('another').gained, [])
+  assert.throws(() => commit('test', '2026-01-01', a))
+  assert.throws(() => commit('test', '2026-01-02', a))
+  localStorage.setItem = () => {
+    throw Error()
+  }
+  assert.throws(() => commit('test', '2026-01-03', a))
+  assert.deepEqual(read('test').groups, b)
+})
+test('Drive usa la fecha de exportación, versión y cuenta', () => {
+  const entries = [
+    'instagram-demo-2026-02-01-X.zip',
+    'instagram-demo-2026-01-01-X.zip',
+    'instagram-demo2-2026-04-04-Z.zip',
+    'renamed.zip',
+  ].map((name, i) => ({ name, id: String(i), modifiedTime: String(i) }))
+  assert.equal(newest(entries, 'demo').id, '0')
+  assert.throws(() => newest(entries, 'other'))
+  assert.notEqual(
+    signature(entries[0]),
+    signature({ ...entries[0], version: '2' }),
+  )
+  assert.equal(identity('instagram-demo-2026-02-31-test.zip'), undefined)
+})
+test('Una exportación incompleta nunca genera resultados parciales', async () => {
+  const input = zip({
+    'followers_1.json': '["uno"]',
+    'following.json': '["dos"]',
+  })
+  const bytes = new Uint8Array(await input.arrayBuffer())
+  await assert.rejects(analyze([file('truncated.zip', bytes.slice(0, -50))]))
+  const changed = bytes.slice()
+  changed[30 + 'followers_1.json'.length] ^= 8
+  await assert.rejects(analyze([file('broken.zip', changed)]))
+})
+test('Partes idénticas no duplican filas', async () => {
+  assert.deepEqual(await analyze([json, json, html]), [['bob'], [], ['alice']])
+})
