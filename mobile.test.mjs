@@ -114,7 +114,8 @@ try {
   await page.once('dialog', (d) => d.accept())
   await page.click('text=Borrar todo')
   await page.waitForSelector('.saved', { state: 'detached' })
-  let version = 1
+  let version = 1,
+    jsonVersion = 1
   const blobs = {
     1: make(['uno', 'dos']),
     2: make(['dos', 'tres']),
@@ -135,6 +136,27 @@ try {
   await page.route('https://www.googleapis.com/**', (route) => {
     const u = new URL(route.request().url())
     assert.equal(route.request().headers().authorization, 'Bearer test')
+    const id = u.pathname.split('/').pop()
+    if (id === 'fans' || id === 'follows') {
+      const rev =
+        id === 'fans' ? Math.min(2, jsonVersion) : Math.max(1, jsonVersion - 1)
+      const body = Buffer.from(
+        JSON.stringify(
+          id === 'fans' ? (rev === 1 ? ['uno'] : ['dos']) : ['uno', 'dos'],
+        ),
+      )
+      return u.searchParams.has('alt')
+        ? route.fulfill({ body })
+        : route.fulfill({
+            json: {
+              id,
+              name: id === 'fans' ? 'followers_1.json' : 'following.json',
+              version: String(rev),
+              modifiedTime: '2026-02-0' + rev + 'T12:00:00Z',
+              size: String(body.length),
+            },
+          })
+    }
     assert(u.pathname.endsWith('/selected'))
     return u.searchParams.has('alt')
       ? route.fulfill({ body: blobs[version] })
@@ -146,15 +168,15 @@ try {
         contentType: 'text/javascript',
         body: `
      window.gapi={load:(name,opts)=>opts.callback()}
-     window.google.picker={DocsView:class{setMimeTypes(){return this}},PickerBuilder:class{
+     window.google.picker={Feature:{MULTISELECT_ENABLED:'multi'},DocsView:class{setMimeTypes(m){if(m.includes('application/json'))return this;throw Error()}},PickerBuilder:class{enableFeature(){return this}
      setAppId(){return this} setDeveloperKey(){return this} setOAuthToken(){return this}
      setLocale(){return this} addView(){return this} setCallback(fn){this.fn=fn;return this}
-     build(){return this} setVisible(){this.fn({action:'picked',docs:[{id:'selected'}]})}}}
+     build(){return this} setVisible(){this.fn({action:'picked',docs:window.mockDocs || [{id:'selected'}]})}}}
     `,
       }),
     )
     await page.click('text=Conectar Drive')
-    await page.click('text=Elegir ZIP con Google')
+    await page.click('text=Elegir archivos con Google')
     await page.waitForSelector('.stats')
     version = 2
     await page.evaluate(() =>
@@ -173,6 +195,37 @@ try {
     await page.click('text=Revisar ahora')
     await page.waitForSelector('text=Se conserva el último análisis válido')
     assert.equal(await page.locator('a.person').count(), 1)
+    await page.setViewportSize({ width: 375, height: 812 })
+    await page.evaluate(() => (window.mockDocs = [{ id: 'fans' }]))
+    await page
+      .getByRole('button', { name: 'Elegir archivos', exact: true })
+      .click()
+    await page.waitForSelector('text=Añadir archivos')
+    assert.equal(
+      await page.locator('.drive input[placeholder="@usuario"]').count(),
+      0,
+    )
+    await page.evaluate(() => (window.mockDocs = [{ id: 'follows' }]))
+    await page.click('text=Añadir archivos')
+    await page.fill('.drive input[placeholder="@usuario"]', 'demojson')
+    await page.check('.drive input[type=checkbox]')
+    await page.click('text=Analizar listas')
+    await page.waitForSelector('a.person:has-text("@dos")')
+    jsonVersion = 2
+    await page.click('text=Revisar ahora')
+    await page.waitForSelector('text=Solo se ha actualizado parte')
+    await page.waitForSelector('a.person:has-text("@dos")')
+    jsonVersion = 3
+    await page.click('text=Revisar ahora')
+    await page.waitForSelector('a.person:has-text("@uno")')
+    await page.evaluate(() => {
+      window.mockDocs = [{ id: 'fans' }, { id: 'follows' }]
+    })
+    await page
+      .getByRole('button', { name: 'Elegir archivos', exact: true })
+      .click()
+    await page.waitForSelector('text=Analizar listas')
+    assert.equal(await page.locator('.drive form b').count(), 2)
     await page.click('text=Desconectar')
     assert.equal(await page.locator('.drive').count(), 0)
   }

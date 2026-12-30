@@ -3,8 +3,7 @@ import { Parser } from 'htmlparser2'
 
 import { valid, limit, compare, ImportError, fail } from './model.ts'
 configure({ useWebWorkers: false })
-const pattern =
-  /^(followers|following|seguidores|seguidos|siguiendo|cuentas que sigues)(?:[_ -]?(\d+))?\.(json|html?)$/i
+import { listPattern as pattern } from './model.ts'
 function clean(raw: unknown): string {
   if (typeof raw !== 'string')
     return fail('Hay una fila sin usuario. Vuelve a exportar ambas listas.')

@@ -154,3 +154,6 @@ export function commit(
   }
   return { snapshot, duplicate: false }
 }
+
+export const listPattern =
+  /^(followers|following|seguidores|seguidos|siguiendo|cuentas que sigues)(?:[_ -]?(\d+))?\.(json|html?)$/i

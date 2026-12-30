@@ -26,8 +26,8 @@ const steps = [
   ],
   [
     FolderDown,
-    'Abre el ZIP en insta33',
-    'Descarga el archivo sin descomprimirlo. También puedes guardarlo en Mi unidad / insta33 con el nombre original. Para transferencias externas, comprueba primero si Meta ofrece ambas listas.',
+    'Abre las listas o el ZIP en insta33',
+    'Si ya están en Drive, elige followers_1.json, todas las demás partes de seguidores y following.json. Puedes añadirlos de uno en uno. Si tienes un ZIP, ábrelo sin descomprimir.',
   ],
 ] as const
 import { metaExport, transfer } from './meta'
@@ -78,7 +78,7 @@ export function Guide() {
             Meta permite programar algunas transferencias. Antes de autorizar,
             revisa el destino y selecciona únicamente Seguidores y seguidos. Si
             no aparece esa opción, usa la descarga al dispositivo. Elige cada
-            ZIP nuevo en insta33.
+            archivo nuevo en insta33.
           </p>
           <a
             className="link"

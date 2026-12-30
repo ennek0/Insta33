@@ -289,7 +289,7 @@ function App() {
                   <h2>Google Drive</h2>
                   <p>
                     {pickerKey
-                      ? 'Elige el ZIP de tu cuenta de Google. Solo se revisará ese archivo.'
+                      ? 'Elige tus listas JSON o HTML o el ZIP original desde Drive.'
                       : 'Elige Drive en el selector de archivos de tu dispositivo si lo tienes instalado.'}
                   </p>
                   <span className="primary">

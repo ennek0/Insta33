@@ -7,6 +7,7 @@ const base = 'https://www.googleapis.com/auth/'
 type Grant = { access_token: string; expires_in: number; scope: string }
 type PickerResult = { action: string; docs?: { id: string }[] }
 interface Builder {
+  enableFeature(value: string): this
   setAppId(s: string): this
   setDeveloperKey(s: string): this
   setOAuthToken(s: string): this
@@ -20,6 +21,7 @@ declare global {
     gapi?: { load: (name: string, opts: object) => void }
     google?: {
       picker?: {
+        Feature: { MULTISELECT_ENABLED: string }
         PickerBuilder: new () => Builder
         DocsView: new () => { setMimeTypes: (m: string) => unknown }
       }
@@ -94,20 +96,21 @@ export async function chooseFile(session: Session) {
     }),
   )
   const picker = window.google!.picker!
-  return new Promise<string | undefined>((ok, bad) => {
+  return new Promise<string[] | undefined>((ok, bad) => {
     new picker.PickerBuilder()
       .setAppId(clientId.split('-')[0])
       .setDeveloperKey(pickerKey)
       .setOAuthToken(session.token)
       .setLocale('es')
+      .enableFeature(picker.Feature.MULTISELECT_ENABLED)
       .addView(
         new picker.DocsView().setMimeTypes(
-          'application/zip,application/x-zip-compressed',
+          'application/zip,application/x-zip-compressed,application/json,text/json,text/plain,application/octet-stream,text/html',
         ),
       )
       .setCallback((r) => {
         if (r.action === 'cancel') ok(undefined)
-        if (r.action === 'picked') ok(r.docs?.[0]?.id)
+        if (r.action === 'picked') ok(r.docs?.map((doc) => doc.id))
         if (r.action === 'error') bad()
       })
       .build()
@@ -150,17 +153,17 @@ export async function drive(session: Session, signal: AbortSignal) {
   }
   async function download(item: Item) {
     if (
-      !/\.zip$/i.test(item.name) ||
+      !/\.(zip|json|html?)$/i.test(item.name) ||
       !Number.isFinite(+item.size) ||
       +item.size > limit
     )
-      fail('Selecciona un ZIP de hasta 512 MB.')
+      fail('Selecciona archivos ZIP, JSON o HTML válidos.')
     const blob = await (await request('/' + id(item.id) + '?alt=media')).blob()
     if (
       blob.size !== +item.size ||
       (await info(item.id)).version !== item.version
     )
-      fail('El ZIP cambió durante la descarga. Vuelve a intentarlo.')
+      fail('El archivo cambió durante la descarga. Vuelve a intentarlo.')
     return new File([blob], item.name)
   }
   return { info, download }
