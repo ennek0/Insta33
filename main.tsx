@@ -1,3 +1,4 @@
+import { forgetDrive } from './driveSelection'
 import { pickerKey } from './google'
 import { useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -137,6 +138,7 @@ function App() {
     )
       return
     try {
+      forgetDrive(user)
       erase(user)
       if (!user) toggle(false)
       show()
@@ -289,7 +291,7 @@ function App() {
                   <h2>Google Drive</h2>
                   <p>
                     {pickerKey
-                      ? 'Elige tus listas JSON o HTML o el ZIP original desde Drive.'
+                      ? 'Busca automáticamente tus listas o ZIP ya autorizados.'
                       : 'Elige Drive en el selector de archivos de tu dispositivo si lo tienes instalado.'}
                   </p>
                   <span className="primary">

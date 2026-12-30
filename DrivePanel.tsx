@@ -21,7 +21,13 @@ import {
 import { parseFiles, signature } from './sync'
 import { time } from './Dashboard'
 
-type Watch = { items: Item[]; user: string }
+import {
+  forgetDrive,
+  rememberDrive,
+  restoreDrive,
+  suggestDrive,
+  type Watch,
+} from './driveSelection'
 function localDate(items: Item[]) {
   const d = new Date(Math.max(...items.map((i) => Date.parse(i.modifiedTime))))
   if (!Number.isFinite(d.getTime())) return ''
@@ -64,6 +70,7 @@ export default function DrivePanel({
   }
   function disconnect() {
     control.current.abort()
+    forgetDrive()
     if (session) window.google?.accounts?.oauth2.revoke(session.token, () => {})
     close()
   }
@@ -140,7 +147,31 @@ export default function DrivePanel({
       const s = await authorize()
       if (signal.aborted) return
       start(s)
-      say('')
+      say('Buscando exportaciones autorizadas…')
+      const api = await drive(s, signal)
+      const files = await api.authorized()
+      if (signal.aborted || Date.now() >= s.until) return
+      const saved = restoreDrive(files)
+      if (saved) {
+        enable(true)
+        track(saved.old)
+        show(saved.snapshot)
+        await sync(s, saved.items, saved.old)
+        return
+      }
+      const suggestion = suggestDrive(files)
+      if (suggestion.length) {
+        if (/\.zip$/i.test(suggestion[0].name)) return sync(s, suggestion)
+        stage(suggestion)
+        setDate(localDate(suggestion))
+        say(
+          'Listas encontradas. Confirma la cuenta, la fecha y las partes antes de analizar.',
+        )
+        return
+      }
+      say(
+        'Elige las listas de una misma exportación para autorizar su lectura.',
+      )
       await pick(s)
     })
   }
@@ -213,6 +244,7 @@ export default function DrivePanel({
     )
     if (!old) enable(true)
     reset()
+    rememberDrive({ user: owner.user, items }, snapshot.savedAt)
     track({ user: owner.user, items })
     stamp(Date.now())
     say(duplicate ? 'Ya estaba analizado.' : 'Análisis actualizado.')
@@ -259,13 +291,13 @@ export default function DrivePanel({
       {!session ? (
         <>
           <p>
-            Elige followers_1.json y following.json, juntos o de uno en uno.
-            Incluye todas las partes de seguidores. También puedes elegir un ZIP
-            o listas HTML. Google permite modificar los archivos autorizados,
-            pero insta33 solo los lee.
+            Buscamos tus listas autorizadas y recuperamos la última selección en
+            este navegador. La primera vez, elige followers_1.json, todas sus
+            partes y following.json o el ZIP original. Google permite modificar
+            los archivos autorizados, pero insta33 solo los lee.
           </p>
           <button className="primary" disabled={!ready || busy} onClick={login}>
-            Elegir archivos con Google
+            Continuar con Google
           </button>
         </>
       ) : (

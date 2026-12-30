@@ -114,6 +114,7 @@ try {
   await page.once('dialog', (d) => d.accept())
   await page.click('text=Borrar todo')
   await page.waitForSelector('.saved', { state: 'detached' })
+  let authorized = []
   let version = 1,
     jsonVersion = 1
   const blobs = {
@@ -137,6 +138,10 @@ try {
     const u = new URL(route.request().url())
     assert.equal(route.request().headers().authorization, 'Bearer test')
     const id = u.pathname.split('/').pop()
+    if (id === 'files') {
+      assert(u.searchParams.get('q').includes('trashed = false'))
+      return route.fulfill({ json: { files: authorized } })
+    }
     if (id === 'fans' || id === 'follows') {
       const rev =
         id === 'fans' ? Math.min(2, jsonVersion) : Math.max(1, jsonVersion - 1)
@@ -176,7 +181,7 @@ try {
       }),
     )
     await page.click('text=Conectar Drive')
-    await page.click('text=Elegir archivos con Google')
+    await page.click('text=Continuar con Google')
     await page.waitForSelector('.stats')
     version = 2
     await page.evaluate(() =>
@@ -226,6 +231,26 @@ try {
       .click()
     await page.waitForSelector('text=Analizar listas')
     assert.equal(await page.locator('.drive form b').count(), 2)
+    authorized = await page.evaluate(() =>
+      JSON.parse(localStorage.getItem('insta33:drive:last')).items.reverse(),
+    )
+    const reconnect = async () => {
+      await page.reload()
+      await page.click('text=Conectar Drive')
+      await page.click('text=Continuar con Google')
+    }
+    await reconnect()
+    await page.waitForSelector('text=Sin cambios.')
+    await page.waitForSelector('a.person:has-text("@uno")')
+    assert.equal(await page.evaluate(() => !!window.google.picker), false)
+    await page.click('text=Desconectar')
+    assert.equal(
+      await page.evaluate(() => localStorage.getItem('insta33:drive:last')),
+      null,
+    )
+    await reconnect()
+    await page.waitForSelector('text=Analizar listas')
+    assert.equal(await page.evaluate(() => !!window.google.picker), false)
     await page.click('text=Desconectar')
     assert.equal(await page.locator('.drive').count(), 0)
   }

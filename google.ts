@@ -166,5 +166,35 @@ export async function drive(session: Session, signal: AbortSignal) {
       fail('El archivo cambió durante la descarga. Vuelve a intentarlo.')
     return new File([blob], item.name)
   }
-  return { info, download }
+  async function authorized(): Promise<Item[]> {
+    const names = [
+      'follow',
+      'seguidor',
+      'seguid',
+      'siguiendo',
+      'cuentas que sigues',
+      'instagram-',
+      '1-instagram-',
+    ]
+    const q =
+      "trashed = false and 'me' in owners and (" +
+      names.map((n) => "name contains '" + n + "'").join(' or ') +
+      ')'
+    const params = new URLSearchParams({
+      q,
+      spaces: 'drive',
+      pageSize: '100',
+      fields: 'nextPageToken,incompleteSearch,files(' + fields + ')',
+    })
+    const files: Item[] = []
+    for (let page = 0; page < 10; page++) {
+      const data = await (await request('?' + params)).json()
+      if (data.incompleteSearch) return []
+      files.push(...data.files)
+      if (!data.nextPageToken) return files
+      params.set('pageToken', data.nextPageToken)
+    }
+    return []
+  }
+  return { info, download, authorized }
 }

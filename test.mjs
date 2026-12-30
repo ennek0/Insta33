@@ -136,3 +136,17 @@ test('Una exportación incompleta nunca genera resultados parciales', async () =
 test('Partes idénticas no duplican filas', async () => {
   assert.deepEqual(await analyze([json, json, html]), [['bob'], [], ['alice']])
 })
+
+import { suggestDrive } from './driveSelection.ts'
+test('Drive propone listas autorizadas y descarta pares incompletos o ambiguos', () => {
+  const a = { name: 'followers_1.json' },
+    b = { name: 'following.json' },
+    c = { name: 'followers_2.json' }
+  assert.deepEqual(suggestDrive([a]), [])
+  assert.deepEqual(suggestDrive([a, b, { ...a }]), [])
+  assert.deepEqual(suggestDrive([a, b, c, { name: 'follow_requests.json' }]), [
+    a,
+    b,
+    c,
+  ])
+})
