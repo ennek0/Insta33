@@ -368,6 +368,10 @@ function App() {
           </>
         )}
         <footer>
+          <div className="flex flex-wrap justify-center gap-4 mb-3 underline">
+            <a href="/privacidad.html">Política de privacidad</a>
+            <a href="/condiciones.html">Condiciones de uso</a>
+          </div>
           El historial se guarda en este navegador. Las cifras reflejan las
           fechas de exportación.
           {!drive && !profiles.length && (
