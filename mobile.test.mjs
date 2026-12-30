@@ -128,10 +128,30 @@ try {
     version: String(version),
     size: String(blobs[version].length),
   })
+  const jsonFile = (id) => {
+    const rev =
+      id === 'fans' ? Math.min(2, jsonVersion) : Math.max(1, jsonVersion - 1)
+    const body = Buffer.from(
+      JSON.stringify(
+        id === 'fans' ? (rev === 1 ? ['uno'] : ['dos']) : ['uno', 'dos'],
+      ),
+    )
+    return {
+      body,
+      metadata: {
+        id,
+        name: id === 'fans' ? 'followers_1.json' : 'following.json',
+        version: String(rev),
+        modifiedTime: '2026-02-0' + rev + 'T12:00:00Z',
+        size: String(body.length),
+      },
+    }
+  }
+  const pair = () => ['fans', 'follows'].map((id) => jsonFile(id).metadata)
   await page.route('https://accounts.google.com/gsi/client', (route) =>
     route.fulfill({
       contentType: 'text/javascript',
-      body: `window.google={accounts:{oauth2:{initTokenClient:opts=>({requestAccessToken:()=>opts.scope==='https://www.googleapis.com/auth/drive.file'&&opts.callback({scope:opts.scope,access_token:'test',expires_in:3600})}),revoke:()=>{}}}} `,
+      body: `window.google={accounts:{oauth2:{initTokenClient:opts=>({requestAccessToken:()=>(opts.scope==='https://www.googleapis.com/auth/drive.file'||(opts.client_id==='mock-approved'&&opts.scope==='https://www.googleapis.com/auth/drive.readonly'))&&opts.callback({scope:opts.scope,access_token:'test',expires_in:3600})}),revoke:()=>{}}}} `,
     }),
   )
   await page.route('https://www.googleapis.com/**', (route) => {
@@ -142,25 +162,18 @@ try {
       assert(u.searchParams.get('q').includes('trashed = false'))
       return route.fulfill({ json: { files: authorized } })
     }
-    if (id === 'fans' || id === 'follows') {
-      const rev =
-        id === 'fans' ? Math.min(2, jsonVersion) : Math.max(1, jsonVersion - 1)
-      const body = Buffer.from(
-        JSON.stringify(
-          id === 'fans' ? (rev === 1 ? ['uno'] : ['dos']) : ['uno', 'dos'],
-        ),
-      )
+    if (id === 'newfans' || id === 'newfollows') {
+      const file = authorized.find((x) => x.id === id)
+      const body = jsonFile(id.slice(3)).body
       return u.searchParams.has('alt')
         ? route.fulfill({ body })
-        : route.fulfill({
-            json: {
-              id,
-              name: id === 'fans' ? 'followers_1.json' : 'following.json',
-              version: String(rev),
-              modifiedTime: '2026-02-0' + rev + 'T12:00:00Z',
-              size: String(body.length),
-            },
-          })
+        : route.fulfill({ json: file })
+    }
+    if (id === 'fans' || id === 'follows') {
+      const { metadata, body } = jsonFile(id)
+      return u.searchParams.has('alt')
+        ? route.fulfill({ body })
+        : route.fulfill({ json: metadata })
     }
     assert(u.pathname.endsWith('/selected'))
     return u.searchParams.has('alt')
@@ -173,7 +186,7 @@ try {
         contentType: 'text/javascript',
         body: `
      window.gapi={load:(name,opts)=>opts.callback()}
-     window.google.picker={Feature:{MULTISELECT_ENABLED:'multi'},DocsView:class{setMimeTypes(m){if(m.includes('application/json'))return this;throw Error()}},PickerBuilder:class{enableFeature(){return this}
+     window.google.picker={Feature:{MULTISELECT_ENABLED:'multi'},DocsView:class{setQuery(q){if(q!=='follow')throw Error()}setMimeTypes(m){if(m.includes('application/json'))return this;throw Error()}},PickerBuilder:class{enableFeature(){return this}
      setAppId(){return this} setDeveloperKey(){return this} setOAuthToken(){return this}
      setLocale(){return this} addView(){return this} setCallback(fn){this.fn=fn;return this}
      build(){return this} setVisible(){this.fn({action:'picked',docs:window.mockDocs || [{id:'selected'}]})}}}
@@ -182,8 +195,12 @@ try {
     )
     await page.click('text=Conectar Drive')
     await page.click('text=Continuar con Google')
+    await page.waitForSelector('text=Autorizar archivos')
+    assert.equal(await page.evaluate(() => !!window.google.picker), false)
+    await page.click('text=Autorizar archivos')
     await page.waitForSelector('.stats')
     version = 2
+    authorized = [item()]
     await page.evaluate(() =>
       document.dispatchEvent(new Event('visibilitychange')),
     )
@@ -197,6 +214,7 @@ try {
       '1',
     ])
     version = 3
+    authorized = [item()]
     await page.click('text=Revisar ahora')
     await page.waitForSelector('text=Se conserva el último análisis válido')
     assert.equal(await page.locator('a.person').count(), 1)
@@ -217,10 +235,12 @@ try {
     await page.click('text=Analizar listas')
     await page.waitForSelector('a.person:has-text("@dos")')
     jsonVersion = 2
+    authorized = pair()
     await page.click('text=Revisar ahora')
     await page.waitForSelector('text=Solo se ha actualizado parte')
     await page.waitForSelector('a.person:has-text("@dos")')
     jsonVersion = 3
+    authorized = pair()
     await page.click('text=Revisar ahora')
     await page.waitForSelector('a.person:has-text("@uno")')
     await page.evaluate(() => {
@@ -253,6 +273,66 @@ try {
     assert.equal(await page.evaluate(() => !!window.google.picker), false)
     await page.click('text=Desconectar')
     assert.equal(await page.locator('.drive').count(), 0)
+    authorized = []
+    await reconnect()
+    await page.waitForSelector('text=Autorizar archivos')
+    const visiblePair = pair().map((f) => ({ ...f, parents: ['folder'] }))
+    authorized = visiblePair
+    await page.evaluate(() =>
+      document.dispatchEvent(new Event('visibilitychange')),
+    )
+    await page.waitForSelector('text=Análisis de Drive')
+    await page.waitForSelector('a.person:has-text("@uno")')
+    assert.equal(await page.locator('.drive form').count(), 0)
+    assert.equal(await page.evaluate(() => !!window.google.picker), false)
+    await fit()
+    await page.click('text=Desconectar')
+    const folder = {
+      id: 'folder',
+      mimeType: 'application/vnd.google-apps.folder',
+      name: 'instagram-identificada-2026-02-02-export',
+    }
+    authorized = [...visiblePair, folder]
+    await reconnect()
+    await page.waitForSelector('h1:has-text("@identificada")')
+    const newPair = visiblePair.map((f) => ({
+      ...f,
+      id: 'new' + f.id,
+      parents: ['newfolder'],
+      modifiedTime: '2026-03-05T12:01:00Z',
+    }))
+    authorized.push(
+      {
+        ...folder,
+        id: 'newfolder',
+        name: 'instagram-identificada-2026-03-05-export',
+      },
+      newPair[0],
+    )
+    await page.click('text=Revisar ahora')
+    await page.waitForSelector('text=Sin cambios.')
+    assert.equal(await page.locator('.history tbody tr').count(), 1)
+    authorized.push(newPair[1])
+    await page.click('text=Revisar ahora')
+    await page.waitForSelector('.history tbody tr:nth-child(2)', {
+      state: 'attached',
+    })
+    assert.equal(await page.evaluate(() => !!window.google.picker), false)
+    await page.click('text=Desconectar')
+    await page.reload()
+    await page.click('text=Conectar Drive')
+    if (process.env.TEST_APPROVED) {
+      await page.click('text=Detectar también archivos nuevos')
+      await page.click('text=Autorizar lectura de todo Drive')
+      await page.waitForSelector('h1:has-text("@identificada")')
+      assert.equal(await page.evaluate(() => !!window.google.picker), false)
+      assert.equal(await page.getByText('Autorizar archivos').count(), 0)
+    } else {
+      assert.equal(
+        await page.getByText('Autorizar lectura de todo Drive').count(),
+        0,
+      )
+    }
   }
   console.log('OK móvil, historial, importación local y Drive simulado')
 } finally {

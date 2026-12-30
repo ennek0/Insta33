@@ -134,7 +134,7 @@ export default function Dashboard({
         type: 'text/csv;charset=utf-8',
       }),
     )
-    a.download = 'insta33-' + data.user + '-' + names[tab] + '.csv'
+    a.download = 'insta33-' + (data.user || 'drive') + '-' + names[tab] + '.csv'
     a.click()
     setTimeout(() => URL.revokeObjectURL(a.href), 2000)
   }
@@ -145,19 +145,23 @@ export default function Dashboard({
         Inicio y cuentas
       </button>
       <div className="line">
-        <h1>@{data.user}</h1>
-        <button
-          className="icon"
-          title="Eliminar historial de esta cuenta"
-          aria-label="Eliminar historial de esta cuenta"
-          onClick={remove}
-        >
-          <Trash2 />
-        </button>
+        <h1>{data.user ? '@' + data.user : 'Análisis de Drive'}</h1>
+        {data.user && (
+          <>
+            <button
+              className="icon"
+              title="Eliminar historial de esta cuenta"
+              aria-label="Eliminar historial de esta cuenta"
+              onClick={remove}
+            >
+              <Trash2 />
+            </button>
+          </>
+        )}
       </div>
       <p>
-        Exportación del {day(data.points.at(-1)!.date)} · Analizada el{' '}
-        {time(data.savedAt)}
+        {data.user ? 'Exportación del ' : 'Vista temporal · Fecha de Drive: '}
+        {day(data.points.at(-1)!.date)} · Analizada el {time(data.savedAt)}
       </p>
       <div className="stats">
         {lists.map((list, i) => {
@@ -179,7 +183,14 @@ export default function Dashboard({
           )
         })}
       </div>
-      <Evolution data={data} />
+      {data.user ? (
+        <Evolution data={data} />
+      ) : (
+        <p>
+          Solo se incluyen las partes visibles en Drive. Si faltan archivos,
+          autorízalos antes de interpretar los resultados.
+        </p>
+      )}
       <section className="panel results">
         <div className="line">
           <h2>

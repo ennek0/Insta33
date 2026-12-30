@@ -3,9 +3,13 @@ export const clientId: string =
   import.meta.env.VITE_GOOGLE_CLIENT_ID ||
   '467342353898-4felutt5ol13f2a90g6h31t93j82cfeh.apps.googleusercontent.com'
 export const pickerKey = import.meta.env.VITE_GOOGLE_PICKER_KEY || ''
+// Separate OAuth client, only configured after restricted scope approval.
+export const discoveryClient: string =
+  import.meta.env.VITE_APPROVED_DRIVE_READONLY_CLIENT_ID || ''
 const base = 'https://www.googleapis.com/auth/'
 type Grant = { access_token: string; expires_in: number; scope: string }
-type PickerResult = { action: string; docs?: { id: string }[] }
+type Pick = { id: string; parentId?: string }
+type PickerResult = { action: string; docs?: Pick[] }
 interface Builder {
   enableFeature(value: string): this
   setAppId(s: string): this
@@ -23,7 +27,10 @@ declare global {
       picker?: {
         Feature: { MULTISELECT_ENABLED: string }
         PickerBuilder: new () => Builder
-        DocsView: new () => { setMimeTypes: (m: string) => unknown }
+        DocsView: new () => {
+          setMimeTypes: (m: string) => unknown
+          setQuery: (q: string) => unknown
+        }
       }
       accounts?: {
         oauth2: {
@@ -55,9 +62,11 @@ export async function connectScript() {
     await script('https://accounts.google.com/gsi/client')
   if (!window.google?.accounts?.oauth2) fail('Google no está disponible.')
 }
-export type Session = { token: string; until: number }
-export function authorize() {
-  const scope = base + 'drive.file'
+export type Session = { token: string; until: number; discovery: boolean }
+export function authorize(discovery = false) {
+  if (discovery && !discoveryClient)
+    fail('La búsqueda ampliada no está disponible.')
+  const scope = base + (discovery ? 'drive.readonly' : 'drive.file')
   return new Promise<Session>((ok, bad) => {
     const cancel = () =>
       bad(
@@ -67,7 +76,7 @@ export function authorize() {
       )
     window
       .google!.accounts!.oauth2.initTokenClient({
-        client_id: clientId,
+        client_id: discovery ? discoveryClient : clientId,
         scope,
         prompt: 'select_account',
         include_granted_scopes: false,
@@ -78,6 +87,7 @@ export function authorize() {
           r.scope?.split(' ').includes(scope)
             ? ok({
                 token: r.access_token,
+                discovery,
                 until: Date.now() + r.expires_in * 1000,
               })
             : cancel(),
@@ -86,6 +96,8 @@ export function authorize() {
   })
 }
 export async function chooseFile(session: Session) {
+  if (session.discovery)
+    fail('Usa el acceso por archivos para abrir el selector.')
   if (!window.gapi) await script('https://apis.google.com/js/api.js')
   await new Promise<void>((ok, bad) =>
     window.gapi!.load('picker', {
@@ -96,7 +108,9 @@ export async function chooseFile(session: Session) {
     }),
   )
   const picker = window.google!.picker!
-  return new Promise<string[] | undefined>((ok, bad) => {
+  const view = new picker.DocsView()
+  view.setQuery('follow')
+  return new Promise<Pick[] | undefined>((ok, bad) => {
     new picker.PickerBuilder()
       .setAppId(clientId.split('-')[0])
       .setDeveloperKey(pickerKey)
@@ -104,13 +118,13 @@ export async function chooseFile(session: Session) {
       .setLocale('es')
       .enableFeature(picker.Feature.MULTISELECT_ENABLED)
       .addView(
-        new picker.DocsView().setMimeTypes(
+        view.setMimeTypes(
           'application/zip,application/x-zip-compressed,application/json,text/json,text/plain,application/octet-stream,text/html',
         ),
       )
       .setCallback((r) => {
         if (r.action === 'cancel') ok(undefined)
-        if (r.action === 'picked') ok(r.docs?.map((doc) => doc.id))
+        if (r.action === 'picked') ok(r.docs)
         if (r.action === 'error') bad()
       })
       .build()
@@ -121,6 +135,8 @@ export type Item = {
   id: string
   name: string
   size: string
+  parents?: string[]
+  mimeType?: string
   modifiedTime: string
   version: string
 }
@@ -143,7 +159,7 @@ export async function drive(session: Session, signal: AbortSignal) {
       fail('Drive no pudo leer los archivos. Comprueba la red y los permisos.')
     return res
   }
-  const fields = 'id,name,size,modifiedTime,version'
+  const fields = 'id,name,size,modifiedTime,version,parents,mimeType'
   function id(value: string) {
     if (!/^[-\w]+$/.test(value)) fail('Identificador de Drive no válido.')
     return value
@@ -175,6 +191,8 @@ export async function drive(session: Session, signal: AbortSignal) {
       'cuentas que sigues',
       'instagram-',
       '1-instagram-',
+      'connections',
+      'conexiones',
     ]
     const q =
       "trashed = false and 'me' in owners and (" +
@@ -189,12 +207,13 @@ export async function drive(session: Session, signal: AbortSignal) {
     const files: Item[] = []
     for (let page = 0; page < 10; page++) {
       const data = await (await request('?' + params)).json()
-      if (data.incompleteSearch) return []
+      if (data.incompleteSearch)
+        fail('Drive devolvió una búsqueda incompleta. Inténtalo otra vez.')
       files.push(...data.files)
       if (!data.nextPageToken) return files
       params.set('pageToken', data.nextPageToken)
     }
-    return []
+    return fail('Hay demasiados resultados. Usa la selección de archivos.')
   }
   return { info, download, authorized }
 }

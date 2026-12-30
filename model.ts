@@ -6,7 +6,7 @@ export function fail(message: string): never {
 }
 export function identity(name: string) {
   const m = name.match(
-    /(?:^|\d-)instagram-([\w.]+)-(\d{4}-\d\d-\d\d)(?=[-. ])/i,
+    /(?:^|\d-)instagram-([\w.]+)-(\d{4}-\d\d-\d\d)(?=[-. ]|$)/i,
   )
   if (!m || !valid.test(m[1])) return
   if (

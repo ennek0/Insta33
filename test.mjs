@@ -150,3 +150,65 @@ test('Drive propone listas autorizadas y descarta pares incompletos o ambiguos',
     c,
   ])
 })
+
+import { coherent, discover, latest } from './discovery.ts'
+import { transfer } from './meta.ts'
+const folder = (id, name, parent) => ({
+  id,
+  name,
+  parents: [parent],
+  mimeType: 'application/vnd.google-apps.folder',
+})
+const lists = (parent, day = '01') =>
+  ['followers_1.json', 'following.json'].map((name, i) => ({
+    name,
+    id: parent + i,
+    modifiedTime: '2026-03-' + day + 'T12:00:00Z',
+    parents: [parent],
+  }))
+test('Detecta una exportación sin asociarla a una cuenta por la hora', () => {
+  const [a, b] = lists('uno')
+  assert.equal(latest(discover([a, b])).owner, undefined)
+  assert.ok(coherent([a, b, { ...a, name: 'followers_2.json' }]))
+  assert.equal(discover([a, { ...b, parents: ['dos'] }]).length, 0)
+  assert.equal(discover([a, { ...b, parents: undefined }]).length, 0)
+  assert.equal(discover([a, lists('uno', '02')[1]]).length, 0)
+  assert.equal(discover([a, b, { ...a, name: 'followers_3.json' }]).length, 0)
+  assert.equal(discover([a, b, { ...a, name: 'followers.json' }]).length, 0)
+  assert.equal(latest(discover([...lists('uno'), ...lists('dos')])), undefined)
+})
+test('Usa la fecha de la carpeta de Instagram y no mezcla usuarios o fechas empatadas', () => {
+  const batch = (dir, user, day) => [
+    folder(dir, 'instagram-' + user + '-2026-03-' + day),
+    folder(dir + 'C', 'connections', dir),
+    folder(dir + 'F', 'followers_and_following', dir + 'C'),
+    ...lists(dir + 'F', day),
+  ]
+  const files = discover([
+    ...batch('A', 'uno', '01'),
+    ...batch('B', 'uno', '03'),
+    ...batch('C', 'dos', '05'),
+  ])
+  assert.equal(latest(files), undefined)
+  assert.equal(latest(files, 'uno', '2026-03-01').owner.date, '2026-03-03')
+  assert.equal(latest(files, 'uno', '2026-03-03'), undefined)
+  assert.equal(latest([...files, files[1]], 'uno'), undefined)
+  assert.equal(latest(files, 'tres'), undefined)
+})
+test('El enlace semanal usa los parámetros oficiales y deja las categorías a Meta', () => {
+  const params = new URL(transfer('GoogleDrive', true)).searchParams
+  assert.equal(params.get('schedule_frequency'), 'ONCE_A_WEEK_FOR_ONE_YEAR')
+  assert.equal(params.get('account_type'), '1')
+  assert.equal(params.get('import_service'), 'GoogleDrive')
+  assert.ok(!params.has('sections[0]'))
+})
+
+import { replacement } from './discovery.ts'
+test('Detecta sustituciones con ID nuevos en la misma carpeta sin combinar entregas', () => {
+  const old = lists('A')
+  const update = lists('A', '02').map((x) => ({ ...x, id: 'new' + x.id }))
+  assert.deepEqual(replacement(old, discover(update)).items, update)
+  assert.equal(replacement(old, discover([update[0], old[1]])), undefined)
+  assert.equal(replacement(old, discover(lists('B', '02'))), undefined)
+  assert.equal(replacement(old, discover([update[0]])), undefined)
+})
