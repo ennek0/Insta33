@@ -1,3 +1,4 @@
+import { pickerKey } from './google'
 import { useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
@@ -279,18 +280,23 @@ function App() {
                   className="option panel"
                   disabled={busy}
                   onClick={() => {
-                    connect(true)
+                    if (pickerKey) connect(true)
+                    else picker.current?.click()
                     say('')
                   }}
                 >
                   <Artwork cloud />
                   <h2>Google Drive</h2>
                   <p>
-                    Selecciona tu exportación y detecta nuevos archivos en tu
-                    carpeta.
+                    {pickerKey
+                      ? 'Elige el ZIP de tu cuenta de Google. Solo se revisará ese archivo.'
+                      : 'Elige Drive en el selector de archivos de tu dispositivo si lo tienes instalado.'}
                   </p>
                   <span className="primary">
-                    Conectar Drive <ArrowRight />
+                    {pickerKey
+                      ? 'Conectar Drive'
+                      : 'Abrir selector de archivos'}{' '}
+                    <ArrowRight />
                   </span>
                 </button>
                 <button

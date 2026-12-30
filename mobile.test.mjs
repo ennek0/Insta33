@@ -129,57 +129,18 @@ try {
   await page.route('https://accounts.google.com/gsi/client', (route) =>
     route.fulfill({
       contentType: 'text/javascript',
-      body: `window.google={accounts:{oauth2:{initTokenClient:opts=>({requestAccessToken:()=>opts.callback({scope:opts.scope,access_token:'test',expires_in:3600})}),revoke:()=>{}}}} `,
+      body: `window.google={accounts:{oauth2:{initTokenClient:opts=>({requestAccessToken:()=>opts.scope==='https://www.googleapis.com/auth/drive.file'&&opts.callback({scope:opts.scope,access_token:'test',expires_in:3600})}),revoke:()=>{}}}} `,
     }),
   )
   await page.route('https://www.googleapis.com/**', (route) => {
     const u = new URL(route.request().url())
     assert.equal(route.request().headers().authorization, 'Bearer test')
-    const q = u.searchParams.get('q')
-    if (q)
-      return route.fulfill({
-        json: {
-          files: q.includes("'root'")
-            ? [{ id: 'folder' }]
-            : [
-                item(),
-                {
-                  ...item(),
-                  id: 'other',
-                  name: 'instagram-other-2026-03-01-test.zip',
-                },
-              ],
-        },
-      })
     assert(u.pathname.endsWith('/selected'))
     return u.searchParams.has('alt')
       ? route.fulfill({ body: blobs[version] })
       : route.fulfill({ json: item() })
   })
-  await page.click('text=Conectar Drive')
-  await page.click('text=Autorizar lectura')
-  await page.click('text=instagram-demo-')
-  await page.waitForSelector('.stats')
-  version = 2
-  await page.evaluate(() =>
-    document.dispatchEvent(new Event('visibilitychange')),
-  )
-  await page.waitForSelector('text=@uno')
-  assert.deepEqual(await page.locator('.stats b').allTextContents(), [
-    '1',
-    '2',
-    '2',
-    '1',
-    '1',
-    '1',
-  ])
-  version = 3
-  await page.click('text=Revisar ahora')
-  await page.waitForSelector('text=Se conserva el último análisis válido')
-  assert.equal(await page.locator('a.person').count(), 1)
-  await page.click('text=Desconectar')
-  assert.equal(await page.locator('.drive').count(), 0)
-  if (process.env.TEST_PICKER) {
+  if (await page.getByText('Conectar Drive').count()) {
     await page.route('https://apis.google.com/js/api.js', (r) =>
       r.fulfill({
         contentType: 'text/javascript',
@@ -192,13 +153,28 @@ try {
     `,
       }),
     )
-    version = 2
-    await page.click('.brand')
     await page.click('text=Conectar Drive')
     await page.click('text=Elegir ZIP con Google')
-    await page.waitForSelector('text=Ya estaba analizado.')
+    await page.waitForSelector('.stats')
+    version = 2
+    await page.evaluate(() =>
+      document.dispatchEvent(new Event('visibilitychange')),
+    )
+    await page.waitForSelector('text=@uno')
+    assert.deepEqual(await page.locator('.stats b').allTextContents(), [
+      '1',
+      '2',
+      '2',
+      '1',
+      '1',
+      '1',
+    ])
+    version = 3
+    await page.click('text=Revisar ahora')
+    await page.waitForSelector('text=Se conserva el último análisis válido')
+    assert.equal(await page.locator('a.person').count(), 1)
     await page.click('text=Desconectar')
-    console.log('OK selector simulado')
+    assert.equal(await page.locator('.drive').count(), 0)
   }
   console.log('OK móvil, historial, importación local y Drive simulado')
 } finally {

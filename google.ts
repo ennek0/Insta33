@@ -1,4 +1,4 @@
-import { fail, identity, limit } from './model.ts'
+import { fail, limit } from './model.ts'
 export const clientId: string =
   import.meta.env.VITE_GOOGLE_CLIENT_ID ||
   '467342353898-4felutt5ol13f2a90g6h31t93j82cfeh.apps.googleusercontent.com'
@@ -53,9 +53,9 @@ export async function connectScript() {
     await script('https://accounts.google.com/gsi/client')
   if (!window.google?.accounts?.oauth2) fail('Google no está disponible.')
 }
-export type Session = { token: string; until: number; folder: boolean }
-export function authorize(folder: boolean) {
-  const scope = base + (folder ? 'drive.readonly' : 'drive.file')
+export type Session = { token: string; until: number }
+export function authorize() {
+  const scope = base + 'drive.file'
   return new Promise<Session>((ok, bad) => {
     const cancel = () =>
       bad(
@@ -77,7 +77,6 @@ export function authorize(folder: boolean) {
             ? ok({
                 token: r.access_token,
                 until: Date.now() + r.expires_in * 1000,
-                folder,
               })
             : cancel(),
       })
@@ -142,50 +141,12 @@ export async function drive(session: Session, signal: AbortSignal) {
     return res
   }
   const fields = 'id,name,size,modifiedTime,version'
-  async function list(q: string) {
-    const rows: Item[] = []
-    let page = ''
-    do {
-      const params = new URLSearchParams({
-        q: q + ' and trashed=false',
-        fields: 'nextPageToken,files(' + fields + ')',
-        pageSize: '100',
-        spaces: 'drive',
-      })
-      if (page) params.set('pageToken', page)
-      const data = await (await request('?' + params)).json()
-      rows.push(...data.files)
-      page = data.nextPageToken
-    } while (page)
-    return rows
-  }
   function id(value: string) {
     if (!/^[-\w]+$/.test(value)) fail('Identificador de Drive no válido.')
     return value
   }
   async function info(value: string): Promise<Item> {
     return (await request('/' + id(value) + '?fields=' + fields)).json()
-  }
-  async function files() {
-    if (!session.folder) fail('Selecciona el archivo en Google Picker.')
-    const dirs = await list(
-      "name='insta33' and mimeType='application/vnd.google-apps.folder' and 'root' in parents",
-    )
-    if (!dirs.length)
-      fail(
-        'Crea la carpeta insta33 en Mi unidad y guarda allí el ZIP original.',
-      )
-    if (dirs.length !== 1)
-      fail(
-        'Hay varias carpetas insta33 en Mi unidad. Conserva solo una con ese nombre.',
-      )
-    return (
-      await list(
-        "'" +
-          id(dirs[0].id) +
-          "' in parents and mimeType!='application/vnd.google-apps.folder'",
-      )
-    ).filter((f) => /\.zip$/i.test(f.name) && identity(f.name))
   }
   async function download(item: Item) {
     if (
@@ -202,5 +163,5 @@ export async function drive(session: Session, signal: AbortSignal) {
       fail('El ZIP cambió durante la descarga. Vuelve a intentarlo.')
     return new File([blob], item.name)
   }
-  return { info, files, download }
+  return { info, download }
 }

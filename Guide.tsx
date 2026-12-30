@@ -77,8 +77,8 @@ export function Guide() {
           <p>
             Meta permite programar algunas transferencias. Antes de autorizar,
             revisa el destino y selecciona únicamente Seguidores y seguidos. Si
-            no aparece esa opción, usa la descarga al dispositivo. Drive busca
-            los ZIP en Mi unidad / insta33.
+            no aparece esa opción, usa la descarga al dispositivo. Elige cada
+            ZIP nuevo en insta33.
           </p>
           <a
             className="link"

@@ -6,7 +6,7 @@ Analizador local de exportaciones de Instagram para móvil y escritorio. React, 
 
 1. Abre el Centro de cuentas desde la guía. Elige la cuenta correcta y exporta al dispositivo solo Seguidores y seguidos, durante todo el periodo, en JSON o HTML.
 2. Elige el ZIP original o selecciona todas las partes sueltas de la misma cuenta y fecha en una sola operación. Si el nombre del archivo no identifica la cuenta y la fecha, confírmalas. No combines exportaciones. Los nombres de archivo no acreditan titularidad.
-3. Para Drive guarda un ZIP completo por fecha con nombre original en Mi unidad/insta33. Autoriza la lectura y elige una exportación. Las actualizaciones comprueban solo los ZIP cuyo nombre identifica la misma cuenta. Las versiones distintas del mismo día requieren confirmación. Se revisa al recuperar visibilidad y una vez por minuto con la página visible mientras siga vigente la autorización. No hay ejecución en segundo plano ni renovación persistente.
+3. Elige un ZIP original con Google Picker. Se revisan cambios del mismo archivo mientras la pestaña esté visible y la sesión siga activa. Debes elegir cada ZIP nuevo. Sin clave de Picker puedes acceder a Drive mediante el selector del dispositivo si Drive está integrado en él.
 4. Vuelve a Inicio para ver el último análisis de cada cuenta. El historial conserva recuentos, las listas más recientes y los cambios de la última comparación en localStorage. Los ZIP y tokens no se guardan. Cualquier persona que use ese perfil de navegador puede acceder al historial. Borrar todo elimina los historiales, preferencias y marcas anteriores de insta33. Desconectar solicita revocar la concesión a Google. Cerrar la página o volver a Inicio descarta la sesión en memoria. Para gestionar permisos anteriores visita https://myaccount.google.com/connections.
 
 ## Precisión y seguridad
@@ -22,7 +22,7 @@ Node 24. Ejecuta `npm ci`, `npm run dev` y `npm run build`. En Vercel usa Vite c
 
 - Google Cloud requiere una aplicación OAuth web, API de Drive y origen JavaScript autorizado (https://insta33.vercel.app para producción). El identificador público se puede cambiar con VITE_GOOGLE_CLIENT_ID. Revisa audiencia, cuentas de prueba, dominios y política de privacidad antes del uso público.
 - Para selección limitada habilita [Google Picker](https://developers.google.com/workspace/drive/picker/guides/web-picker) y configura VITE_GOOGLE_PICKER_KEY como clave de navegador del mismo proyecto restringida a Picker y los orígenes permitidos. Vuelve a desplegar. Sin clave la opción no se ofrece. El permiso drive.file permite leer y modificar archivos autorizados. insta33 solo hace GET y vigila el ID seleccionado. Los ZIP nuevos con otros ID requieren selección.
-- El modo opcional de detección de archivos nuevos solicita drive.readonly, restringido y de alcance global. No hay un permiso de lectura limitado a todos los futuros archivos de una carpeta. La app consulta solo la carpeta indicada y descarga la selección y sus novedades de la misma cuenta. Para producción puede requerir verificación adicional y evaluación de seguridad. [Permisos de Drive](https://developers.google.com/workspace/drive/api/guides/api-specific-auth). Sin permisos se puede usar el selector local del dispositivo.
+- Declara solo drive.file en Google Auth Platform. Para retirar permisos anteriores, revoca el acceso en https://myaccount.google.com/connections y vuelve a conectar. [Permisos de Drive](https://developers.google.com/workspace/drive/api/guides/api-specific-auth).
 
 ## Portabilidad de Meta
 
